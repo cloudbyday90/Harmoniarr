@@ -163,12 +163,7 @@ export function createImportCandidatePreviewService({
       targetUser: effectiveTargetUser,
       userMusicRoots,
     });
-    if (effectiveTargetUser && !libraryPlacement.targetUser?.configured) {
-      warnings.push(buildPathWarning(
-        'per_user_destination_unconfigured',
-        'No configured per-user destination exists for the active app user, so preview falls back to the shared library root until a per-user path is configured in settings.',
-      ));
-    } else if (libraryPlacement.targetUser?.configuredBy === 'settings') {
+    if (libraryPlacement.targetUser?.configuredBy === 'settings') {
       warnings.push(buildPathWarning(
         'per_user_destination_legacy_settings_fallback',
         'The active app user is still using the legacy settings-backed destination mapping. Move this root onto the user record to keep provisioning, permissions, and future Plex onboarding in one boundary.',

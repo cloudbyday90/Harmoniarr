@@ -234,7 +234,7 @@ test('createImportCandidatePreviewService warns when it falls back to the legacy
   assert.equal(preview.validation.warnings.some((warning) => warning.code === 'per_user_destination_legacy_settings_fallback'), true);
 });
 
-test('createImportCandidatePreviewService warns when the active user has no configured per-user destination', async () => {
+test('createImportCandidatePreviewService uses the shared library without a warning when the user has no personal folder', async () => {
   const service = createImportCandidatePreviewService({
     getImportCandidate: async () => createCandidate(),
     loadSettingsFn: async () => createSettings(),
@@ -248,7 +248,8 @@ test('createImportCandidatePreviewService warns when the active user has no conf
   assert.equal(preview.library.rootFolderPolicy, 'single_root');
   assert.equal(preview.library.previewFolderPath, '/data/music/Autechre/Amber');
   assert.equal(preview.library.targetUser.configured, false);
-  assert.equal(preview.validation.warnings.some((warning) => warning.code === 'per_user_destination_unconfigured'), true);
+  assert.equal(preview.library.userRootPath, '/data/music');
+  assert.equal(preview.validation.warnings.some((warning) => warning.code.startsWith('per_user_destination')), false);
 });
 
 test('createImportCandidatePreviewService blocks archive payload files until guarded extraction is implemented', async () => {
