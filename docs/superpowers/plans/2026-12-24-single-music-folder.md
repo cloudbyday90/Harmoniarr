@@ -39,7 +39,7 @@
 - Modify: `src/server/metadata/operator-track-root-context-store.js`, `operator-track-acquisition-store.js` (stop reading the personal folder)
 - Modify: `src/server/library/library-scan-receipt-service.js`, `library-wanted-receipt-verification-service.js` (renamed method)
 - Test: `test/server/import-candidate-preview-service.test.js`, `operator-track-root-context.test.js`, `operator-track-union.test.js`
-- Test: `test/integration/operator-track-catalog.test.js`, `operator-track-delivery-recovery.test.js`, `library-scan-receipt-invalidation.test.js`, `library-wanted-bounded-roots.test.js`, `library-wanted-root-authority.test.js`, `music-queue-automatic-library-add.test.js`
+- Test: `test/integration/operator-track-catalog.test.js`, `operator-track-delivery-recovery.test.js`, `library-scan-receipt-invalidation.test.js`, `library-wanted-bounded-roots.test.js`, `library-wanted-root-authority.test.js`, `music-queue-automatic-library-add.test.js`, `missing-music-add-to-library.test.js`, `missing-music-library-add-recheck.test.js`
 
 **Interfaces:**
 - Produces: `planCandidateLibraryPlacement({ musicRoot, relativeFolderPath }) → { previewFolderPath, reusePolicy, rootFolderPolicy: 'single_root', userRootPath: musicRoot }`
@@ -82,6 +82,8 @@ Planner and preview: remove the user, personal-folder and warning code, and the 
 - [ ] **Step 5: Run the same command.** Expected: PASS.
 
 - [ ] **Step 6: Update the database tests and add the upgrade case**
+
+Three of them reuse a file from a personal folder (`music-queue-automatic-library-add` and the two `missing-music` files). Keep each scenario, but put the existing file at the shared destination and assert that it stays untouched.
 
 In `library-scan-receipt-invalidation.test.js`, add `keeps a track received in an old personal folder`: a receipt whose file is under `<music>/users/first/` is still available, and is still marked missing when its file is deleted.
 
@@ -160,7 +162,7 @@ Expected: PASS.
 **Files:**
 - Modify: `src/server/import-candidates/import-candidate-apply-operation-service.js`, `import-candidate-safe-auto-apply-input-policy.js`
 - Modify: `src/server/paths/user-music-root-service.js`
-- Test: `test/server/import-candidate-apply-operation-service.test.js`, `test/server/user-music-root-service.test.js`, `test/integration/missing-music-add-to-library.test.js`, `missing-music-library-add-recheck.test.js`
+- Test: `test/server/import-candidate-apply-operation-service.test.js`, `test/server/user-music-root-service.test.js`
 
 **Interfaces:**
 - Removes copying from another personal folder: `collectReusableCandidatePaths`, `resolveReusableSourcePath` and the `reuse_existing_lossless` step.
@@ -171,9 +173,9 @@ Expected: PASS.
 Run: `git grep -n -E "resolveUserMusicRoot|buildUserMusicRootPath|configuredUserRootPaths|targetUserRootPath|reuse_existing_lossless" -- src`
 Expected: only the files above. If anything else appears, keep what it needs.
 
-- [ ] **Step 2: Remove the code and the tests that only covered it.** In the two database tests, keep each scenario and change only the part about reusing a file from a personal folder: a file already at the destination must stay untouched.
+- [ ] **Step 2: Remove the code and the tests that only covered it.**
 
-- [ ] **Step 3: Run the four test files.** Expected: PASS.
+- [ ] **Step 3: Run the two test files and the three database files that reused a file in Task 1.** Expected: PASS.
 
 - [ ] **Step 4: Commit** — `refactor: remove personal folder leftovers`
 
