@@ -16,7 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import webPush from 'web-push';
+import * as webPush from 'web-push';
 
 /**
  * Environment variable names used to supply VAPID keys to the server process.

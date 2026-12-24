@@ -16,7 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import webPush from 'web-push';
+import * as webPush from 'web-push';
 import { performance } from 'node:perf_hooks';
 import { createPushSubscriptionStore } from './push-subscription-store.js';
 import { resolveOrGenerateVapidKeys, resolveVapidContactFromEnv } from './vapid-keys.js';

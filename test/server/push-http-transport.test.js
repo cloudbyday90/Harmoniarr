@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks';
 import test from 'node:test';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { createPushDestinationResolver } from '../../src/server/push/push-destination-resolver.js';
-import webPush from 'web-push';
+import * as webPush from 'web-push';
 import { createPushHttpTransport } from '../../src/server/push/push-http-transport.js';
 import { createPushNotificationService } from '../../src/server/push/push-notification-service.js';
 
