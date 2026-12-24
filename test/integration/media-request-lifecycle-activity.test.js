@@ -199,7 +199,7 @@ suite('integration request lifecycle Activity', () => {
     const request = created.payload.mediaRequest;
     const children = (await context.pool.query('SELECT id FROM media_requests WHERE fan_out_parent_id = $1 ORDER BY id', [request.id])).rows;
     assert.equal(children.length, 2);
-    await context.pool.query("UPDATE media_requests SET request_state = 'needs_review' WHERE id = $1", [children[0].id]);
+    await context.pool.query("UPDATE media_requests SET request_state = CASE WHEN id = $1 THEN 'needs_review' ELSE 'needs_fetch' END", [children[0].id]);
     const initial = await readAtomicState(context.pool);
     await withInsertFailure(context.pool, 'activity_events', async () => {
       assert.equal((await mutate(context.client, request.id, 'cancel', { reason: privateReason })).response.status, 500);

@@ -355,8 +355,8 @@ suite('integration library media request routes', () => {
       assert.equal(response.payload.mediaRequest.requestState, 'already_exists');
       assert.equal(response.payload.mediaRequest.existingMatch.releaseId, metadataFixture.metadataReleaseId);
       assert.equal(response.payload.mediaRequest.existingMatch.releaseGroupId, metadataFixture.metadataReleaseGroupId);
-      assert.equal(response.payload.mediaRequest.evidence.localReleaseMatchStrategy, 'structured_artist_title');
-      assert.equal(response.payload.mediaRequest.evidence.releaseAvailabilityStatus, 'complete');
+      assert.equal(response.payload.mediaRequest.evidence.localReleaseMatchStrategy, 'exact_artist_title');
+      assert.equal(response.payload.mediaRequest.evidence.albumEditionReason, 'library');
     }, {
       scenarioName: 'structured_local_media_request_match',
     });

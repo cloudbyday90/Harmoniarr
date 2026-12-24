@@ -71,7 +71,7 @@ suite('music request creation feedback', () => {
         && response.request().method() === 'POST');
       await submit.click();
       assert.equal((await committedResponse).status(), 201);
-      await form.getByRole('status').getByText('Music request submitted and added to your request profile.', { exact: true }).waitFor();
+      await form.getByRole('status').getByText('Atomic Test Release by Atomic Test Artist was saved, but it did not match an album. Search for it and pick the album to start the download.', { exact: true }).waitFor();
       assert.equal(await form.getByRole('alert').innerText(), '');
       assert.equal(await form.getByLabel('Artist', { exact: true }).inputValue(), '');
       assert.equal((await getPoolFn().query('SELECT COUNT(*)::integer AS total FROM media_requests')).rows[0].total, 1);
