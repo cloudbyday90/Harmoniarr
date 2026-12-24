@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLibraryTagExtractionService } from '../../src/server/library/library-tag-extraction-service.js';
-import { basename, extname, posix } from 'node:path';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, extname, join, posix } from 'node:path';
 import { createOperationRunLeaseFixture } from '../../testing/operation-run-lease-fixtures.js';
 
 const runId = '33333333-3333-4333-8333-333333333333';
@@ -369,4 +371,78 @@ test('extractLibraryFileTags still invokes the shared embedded artwork reconcile
       native: {},
     },
   });
+});
+
+function createTaggedFlac(comments) {
+  const block = (type, last, body) => {
+    const header = Buffer.alloc(4);
+    header.writeUInt32BE(((last ? 0x80 : 0) + type) * 0x1000000 + body.length);
+    return Buffer.concat([header, body]);
+  };
+  const text = (value) => {
+    const bytes = Buffer.from(value);
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(bytes.length);
+    return Buffer.concat([length, bytes]);
+  };
+  const streamInfo = Buffer.alloc(34);
+  streamInfo.writeUInt16BE(4096, 0);
+  streamInfo.writeUInt16BE(4096, 2);
+  // 44,100 Hz, two channels, 16 bits and one second of samples.
+  streamInfo.writeBigUInt64BE((44100n << 44n) | (1n << 41n) | (15n << 36n) | 44100n, 10);
+  const count = Buffer.alloc(4);
+  count.writeUInt32LE(comments.length);
+  return Buffer.concat([
+    Buffer.from('fLaC'),
+    block(0, false, streamInfo),
+    block(4, true, Buffer.concat([text('Harmoniarr test'), count, ...comments.map(text)])),
+  ]);
+}
+
+test('the installed parser supplies every normalized tag from a real tagged file', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'harmoniarr-tags-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, 'track.flac');
+  await writeFile(path, createTaggedFlac([
+    'TITLE=Foil', 'ARTIST=Autechre', 'ALBUMARTIST=Autechre Group', 'ALBUM=Amber', 'DATE=1994', 'GENRE=Electronic',
+    'TRACKNUMBER=3', 'TRACKTOTAL=11', 'DISCNUMBER=1', 'DISCTOTAL=2',
+    'MUSICBRAINZ_ARTISTID=00000000-0000-4000-8000-000000000001',
+    'MUSICBRAINZ_ALBUMARTISTID=00000000-0000-4000-8000-000000000002',
+    'MUSICBRAINZ_RELEASEGROUPID=00000000-0000-4000-8000-000000000003',
+    'MUSICBRAINZ_ALBUMID=00000000-0000-4000-8000-000000000004',
+    'MUSICBRAINZ_RELEASETRACKID=00000000-0000-4000-8000-000000000005',
+    'MUSICBRAINZ_TRACKID=00000000-0000-4000-8000-000000000006',
+  ]));
+  const writes = [];
+  const service = createLibraryTagExtractionService({
+    writeOwnedLibraryFileTagSnapshot: async (input) => { writes.push(input); },
+  });
+  const file = { id: '11111111-1111-4111-8111-111111111111', canonicalPath: path, fileState: 'observed',
+    filename: 'track.flac', relativePath: 'track.flac', extension: '.flac', sizeBytes: 1, modifiedAt: null };
+
+  await service.extractLibraryFileTags({ ...context, libraryRootPath: root, requestedLibraryRoot: root, files: [file] });
+
+  const { payload } = writes[0];
+  assert.equal(payload.status, 'extracted');
+  assert.deepEqual(payload.normalizedTags, {
+    album: 'Amber',
+    albumArtist: 'Autechre Group',
+    artist: 'Autechre',
+    artists: ['Autechre'],
+    disk: { number: 1, of: 2 },
+    genre: ['Electronic'],
+    musicBrainz: {
+      artistId: ['00000000-0000-4000-8000-000000000001'],
+      albumArtistId: ['00000000-0000-4000-8000-000000000002'],
+      releaseGroupId: '00000000-0000-4000-8000-000000000003',
+      releaseId: '00000000-0000-4000-8000-000000000004',
+      trackId: '00000000-0000-4000-8000-000000000005',
+      recordingId: '00000000-0000-4000-8000-000000000006',
+    },
+    title: 'Foil',
+    track: { number: 3, of: 11 },
+    year: 1994,
+  });
+  assert.deepEqual([payload.audioCodec, payload.bitDepth, payload.channels, payload.durationMs, payload.sampleRateHz, payload.tagFormat],
+    ['FLAC', 16, 2, 1000, 44100, 'vorbis']);
 });
