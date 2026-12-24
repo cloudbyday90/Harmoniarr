@@ -49,6 +49,23 @@ function resolveCandidateSourceMediaRequestId(candidate) {
   return normalizeMediaRequestId(candidate?.normalizedPayload?.requestOwnership?.sourceMediaRequestId);
 }
 
+const finishedCandidateStatuses = new Set(['applied', 'failed', 'rejected']);
+
+/** Everyone asking for a whole album shares its release, so they share its download too. */
+function resolveSharedMetadataReleaseId(request) {
+  if (request?.requestKind !== 'release' || request.requestState !== 'needs_fetch') return null;
+  const reconciliation = request.evidence?.operatorArtistReconciliation ?? {};
+  if (Object.hasOwn(reconciliation, 'operatorTrackScope') && reconciliation.operatorTrackScope?.mode !== 'release') return null;
+  return request.existingMatch?.releaseId ?? null;
+}
+
+/** A download that ended before this request was made says nothing about it. */
+function appliesToRequest(candidate, request) {
+  if (!finishedCandidateStatuses.has(candidate.status)) return true;
+  const askedAt = Date.parse(request.evidence?.repairedAt ?? request.createdAt ?? '');
+  return !Number.isFinite(askedAt) || candidateTimestampValue(candidate) >= askedAt;
+}
+
 function mapCandidateFulfillmentStatus(candidate) {
   switch (candidate?.status) {
     case 'applied':
@@ -255,6 +272,7 @@ export function buildMediaRequestFulfillmentCounts(mediaRequests) {
 }
 
 export function createLibraryMediaRequestFulfillmentService({
+  listImportCandidatesByMetadataReleaseIds = async () => [],
   listImportCandidatesBySourceMediaRequestIds = async () => [],
   listExternalRequestProgressByIds = async () => [],
   listExternalRequestIntentsByIds = async () => [],
@@ -276,7 +294,11 @@ export function createLibraryMediaRequestFulfillmentService({
 
     const externalRequestIds = requests.filter((request) => request?.requestKind === 'external_url')
       .map((request) => normalizeMediaRequestId(request.id)).filter(Boolean);
-    const [importCandidates, externalProgress, externalIntents, externalCollections] = await Promise.all([
+    const sharedReleaseIds = [...new Set(requests.map(resolveSharedMetadataReleaseId).filter(Boolean))];
+    const [sharedCandidates, importCandidates, externalProgress, externalIntents, externalCollections] = await Promise.all([
+      sharedReleaseIds.length > 0
+        ? listImportCandidatesByMetadataReleaseIds({ metadataReleaseIds: sharedReleaseIds })
+        : [],
       allRequestIds.length > 0
         ? listImportCandidatesBySourceMediaRequestIds({ sourceMediaRequestIds: allRequestIds })
         : [],
@@ -340,6 +362,15 @@ export function createLibraryMediaRequestFulfillmentService({
           const linkedRequest = requests.find((r) => r?.id === request.linkedRequestId);
           linkedToUsername = linkedRequest?.requestedByUser?.username ?? null;
         }
+      }
+
+      const sharedReleaseId = resolveSharedMetadataReleaseId(request);
+      if (sharedReleaseId) {
+        const knownIds = new Set(candidates.map((candidate) => candidate.id));
+        candidates = [...candidates, ...sharedCandidates.filter((candidate) => !knownIds.has(candidate.id)
+          && [candidate.normalizedPayload?.requestOwnership?.metadataReleaseId, candidate.normalizedPayload?.discoveryScope?.metadataReleaseId]
+            .includes(sharedReleaseId)
+          && appliesToRequest(candidate, request))];
       }
 
       const preparationStatus = candidates.length === 0 && request?.requestState === 'needs_fetch'

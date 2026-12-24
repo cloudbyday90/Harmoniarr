@@ -104,6 +104,7 @@ import { createLibraryFallbackQualityService } from './library-fallback-quality-
 import { createSlskdSearchContinuationService } from '../slskd/slskd-search-continuation-service.js';
 import { createLibraryDiscoverySearchService } from './library-discovery-search-service.js';
 import { createLibraryDiscoverySearchAuthorityStore } from './library-discovery-search-authority-store.js';
+import { createLibraryRequestSearchStarter } from './library-request-search-starter.js';
 
 export function createLibraryModule({
   artworkAssignmentService = null,
@@ -114,6 +115,8 @@ export function createLibraryModule({
   importCandidateAutoDownloadRunService = null,
   importCandidateAutoSelectionService = null,
   importCandidateService = null,
+  importMusicBrainzRelease = null,
+  listMusicBrainzReleaseGroupReleases = null,
   qualityReviewScopeService = null,
   onOrganizeReleaseAddedFn = null,
   onDiscoveryRequestExhaustedFn = null,
@@ -178,6 +181,7 @@ export function createLibraryModule({
     listExternalRequestCollectionsByIds: externalRequestCollectionReviewStore.listCollectionsByMediaRequestIds,
     listExternalRequestIntentsByIds: externalRequestReviewStore.listIntentsByMediaRequestIds,
     listExternalRequestProgressByIds: libraryExternalRequestProgressStore.listExternalRequestProgressByIds,
+    listImportCandidatesByMetadataReleaseIds: importCandidateService?.listImportCandidatesByMetadataReleaseIds,
     listImportCandidatesBySourceMediaRequestIds: importCandidateService?.listImportCandidatesBySourceMediaRequestIds,
     getMediaRequestById: libraryMediaRequestStore.getMediaRequestById,
   }),
@@ -265,15 +269,19 @@ export function createLibraryModule({
     releaseLease: libraryExternalIntakeRunStore.releaseLease,
     renewLease: libraryExternalIntakeRunStore.renewLease,
   }),
+  libraryRequestSearchStarter = createLibraryRequestSearchStarter(),
   libraryMediaRequestService = createLibraryMediaRequestService({
     externalIntakeService: libraryExternalIntakeService,
     getAppUserById,
+    importMusicBrainzRelease,
+    listMusicBrainzReleaseGroupReleases,
     mediaRequestFulfillmentService: libraryMediaRequestFulfillmentService,
     mediaRequestNotificationService: libraryMediaRequestNotificationService,
     mediaRequestStore: libraryMediaRequestStore,
     recordActivityEventFn,
     releaseAvailabilityStore: libraryReleaseAvailabilityStore,
     onRequestCreatedFn,
+    onSearchNeededFn: libraryRequestSearchStarter.requestSearch,
   }),
   libraryMediaRequestBulkCancelService = createLibraryMediaRequestBulkCancelService({
     cancelMediaRequest: libraryMediaRequestService.cancelMediaRequest,
@@ -605,6 +613,7 @@ export function createLibraryModule({
     libraryProviderIngestPlanningService,
     libraryProviderIngestRequestStore,
     libraryReleaseAvailabilityStore,
+    libraryRequestSearchStarter,
     libraryReconciliationSummaryService,
     libraryReconciliationSummaryStore,
     libraryReleaseReconciliationService,

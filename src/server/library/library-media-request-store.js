@@ -621,6 +621,33 @@ export function createLibraryMediaRequestStore({
     return result.rows.length > 0;
   }
 
+  async function repairMediaRequest({
+    evidencePatch,
+    linkedRequestId,
+    matchedMetadataReleaseGroupId,
+    matchedMetadataReleaseId,
+    mediaRequestId,
+    musicbrainzReleaseId,
+    queryable,
+    requestState,
+  }) {
+    await queryable.query(
+      `
+        UPDATE media_requests
+        SET request_state = $2,
+            matched_metadata_release_group_id = $3,
+            matched_metadata_release_id = $4,
+            musicbrainz_release_id = $5,
+            linked_request_id = $6,
+            evidence = COALESCE(evidence, '{}'::jsonb) || $7::jsonb,
+            updated_at = NOW()
+        WHERE id = $1
+      `,
+      [mediaRequestId, requestState, matchedMetadataReleaseGroupId, matchedMetadataReleaseId, musicbrainzReleaseId,
+        linkedRequestId, JSON.stringify(evidencePatch ?? {})],
+    );
+  }
+
   async function cancelFanOutChildren({ parentMediaRequestId, cancellableStates, queryable = null }) {
     const pool = queryable ?? getPoolFn();
     const stateParams = cancellableStates.map((_, i) => `$${i + 2}`).join(', ');
@@ -770,6 +797,7 @@ export function createLibraryMediaRequestStore({
     lockFanOutChildren,
     lockMediaRequest,
     mergeMediaRequestEvidence,
+    repairMediaRequest,
     updateFanOutChildCount,
     updateRequestedForUserId,
     updateRequestState,

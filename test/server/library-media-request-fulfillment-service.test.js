@@ -109,3 +109,28 @@ test('createLibraryMediaRequestFulfillmentService promotes the most advanced lin
     underReview: 1,
   });
 });
+
+test('everyone who asked for an album follows its shared download, but not one that ended before they asked', async () => {
+  const candidate = (id, status, updatedAt, scope = 'discoveryScope') => ({ id, status, updatedAt, normalizedPayload: { [scope]: { metadataReleaseId: 'edition-1' } } });
+  const request = (overrides = {}) => ({ id: 'request-1', requestKind: 'release', requestState: 'needs_fetch', createdAt: '2026-12-24T12:00:00.000Z',
+    evidence: {}, existingMatch: { releaseId: 'edition-1' }, ...overrides });
+  const before = '2026-12-24T11:00:00.000Z';
+  const later = '2026-12-24T13:00:00.000Z';
+  const tracksOnly = { operatorArtistReconciliation: { operatorTrackScope: { mode: 'tracks' } } };
+  for (const [label, candidates, overrides, expected] of [
+    ['someone else started the search', [candidate('a', 'downloading', before, 'requestOwnership')], {}, 'downloading'],
+    ['a followed artist started the search', [candidate('a', 'import_pending', before)], {}, 'import_pending'],
+    ['finished after the request', [candidate('a', 'applied', later)], {}, 'fulfilled'],
+    ['finished before the request', [candidate('a', 'applied', before)], {}, 'queued'],
+    ['finished before the request was repaired', [candidate('a', 'applied', later)], { evidence: { repairedAt: '2026-12-24T14:00:00.000Z' } }, 'queued'],
+    ['the most advanced match wins', [candidate('a', 'failed', later), candidate('b', 'downloading', before)], {}, 'downloading'],
+    ['a cancelled request stays cancelled', [candidate('a', 'downloading', before)], { requestState: 'cancelled' }, 'cancelled'],
+    ['another album', [candidate('a', 'downloading', before)], { existingMatch: { releaseId: 'edition-2' } }, 'queued'],
+    ['a single track', [candidate('a', 'downloading', before)], { requestKind: 'track' }, 'queued'],
+    ['selected tracks only', [candidate('a', 'downloading', before)], { evidence: tracksOnly }, 'queued'],
+  ]) {
+    const service = createLibraryMediaRequestFulfillmentService({ listImportCandidatesByMetadataReleaseIds: async () => candidates });
+    const [enriched] = await service.enrichMediaRequests([request(overrides)]);
+    assert.equal(enriched.fulfillmentStatus.code, expected, label);
+  }
+});

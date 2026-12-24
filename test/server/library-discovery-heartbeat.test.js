@@ -371,3 +371,35 @@ test('createLibraryDiscoveryHeartbeat pauses while a conflicting maintenance loc
     nextRetryAt: '2026-04-30T14:05:00.000Z',
   });
 });
+
+test('createLibraryDiscoveryHeartbeat searches for a new request that the saved snapshot does not show yet', async () => {
+  const evaluatedAt = '2026-04-30T13:59:00.000Z';
+  let pending = true;
+  let activeRun = { id: 'run-active' };
+  let healthy = false;
+  const starts = [];
+  const heartbeat = createLibraryDiscoveryHeartbeat({
+    getActiveRun: async () => activeRun,
+    getDependencyHealth: async () => (healthy ? [{ provider: 'slskd', status: 'ok' }] : [{ provider: 'slskd', status: 'unavailable', code: 'slskd_unavailable' }]),
+    getDiscoverySnapshot: async () => ({ lastEvaluatedAt: evaluatedAt, nextEligibleAt: null, requestCounts: { ready: 0, totalRequests: 0 } }),
+    getNow: () => new Date('2026-04-30T14:00:00.000Z'),
+    libraryDiscoveryDispatchPolicyService: { resolveDispatchReadiness: ({ dependencyStatuses }) => (dependencyStatuses[0].status === 'ok'
+      ? { allowed: true } : { allowed: false, provider: 'slskd', reason: 'paused' }) },
+    searchRequests: {
+      returnRequest: () => { pending = true; },
+      takeRequest: () => { const taken = pending; pending = false; return taken; },
+    },
+    startLibraryDiscoveryRun: async (input) => { starts.push(input); },
+  });
+
+  assert.equal((await heartbeat.tick()).reason, 'paused');
+  assert.equal(pending, true);
+  healthy = true;
+  assert.equal((await heartbeat.tick()).reason, 'run_in_progress');
+  assert.equal(pending, true);
+  activeRun = null;
+  assert.deepEqual(await heartbeat.tick(), { skipped: false });
+  assert.equal(pending, false);
+  assert.equal((await heartbeat.tick()).reason, 'not_due');
+  assert.equal(starts.length, 1);
+});

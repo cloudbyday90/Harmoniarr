@@ -13,258 +13,149 @@ function createLibraryMediaRequestService(options) {
     activityEventStore: { insertActivityEvent: async () => {} },
     getAppUserById: async ({ userId }) => ({ id: userId, isDisabled: false }),
     ...options,
+    metadataSearchService: { searchReleasesByArtistAndTitle: async () => ({ results: [] }), ...options.metadataSearchService },
     mediaRequestStore: { lockMediaRequest: async () => {}, lockFanOutChildren: async () => [], ...options.mediaRequestStore },
   });
 }
 
-test('createLibraryMediaRequestService marks matched local releases as already existing media', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-1',
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener', role: 'requester' },
-    existingMatch: {
-      artistName: 'Daft Punk',
-      releaseGroupId: 'release-group-1',
-      releaseGroupTitle: 'Discovery',
-      releaseId: 'release-1',
-      releaseTitle: 'Discovery',
-    },
-  }));
-  const recordAuditEventFn = t.mock.fn(async () => {});
+const askedEditionId = '22222222-2222-4222-8222-222222222222';
+const sharedEditionId = '33333333-3333-4333-8333-333333333333';
+
+function createAlbumFixture({ edition = {}, existing = [], payload = {} } = {}) {
+  const created = [];
+  const calls = [];
   const service = createLibraryMediaRequestService({
     mediaRequestStore: {
-      createMediaRequest,
-      getMediaRequestCounts: async () => ({ alreadyExists: 1, needsFetch: 0, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
+      createMediaRequest: async (request) => { created.push(request); return { ...request, id: 'request-new', requestedForUser: { id: request.requestedForUserId } }; },
+      findActiveDuplicateRequest: async () => { assert.fail('exact albums are compared by album, not by text'); },
+      getMediaRequestById: async ({ mediaRequestId }) => ({ id: mediaRequestId, requestState: 'needs_fetch' }),
+      repairMediaRequest: async (repair) => { calls.push({ kind: 'repair', repair }); },
     },
-    metadataSearchService: {
-      searchReleases: t.mock.fn(async () => ({
-        results: [{
-          artistName: 'Daft Punk',
-          id: 'release-1',
-          releaseGroupId: 'release-group-1',
-          title: 'Discovery',
-        }],
-      })),
+    releaseResolver: { resolveRelease: async (input) => {
+      calls.push({ kind: 'resolve', input });
+      return { evidence: { localReleaseMatchStrategy: 'musicbrainz_release_id', requestedMusicbrainzReleaseId: askedEditionId },
+        release: { metadataReleaseGroupId: 'album-1', metadataReleaseId: 'asked-edition', musicbrainzReleaseId: askedEditionId } };
+    } },
+    requestOverlapStore: {
+      lockAlbum: async ({ metadataReleaseGroupId, queryable }) => {
+        assert.equal(queryable, requestTransactionClient);
+        calls.push({ kind: 'lock', metadataReleaseGroupId });
+      },
+      resolveEdition: async (input) => { calls.push({ kind: 'edition' }); return { linkedRequestId: null, metadataReleaseId: input.metadataReleaseId,
+        musicbrainzReleaseId: askedEditionId, reason: 'requested', requestState: 'needs_fetch', ...edition }; },
+      listOwnRequests: async (input) => { calls.push({ kind: 'own', input }); return existing; },
+      releaseFinishedLinks: async (input) => { calls.push({ kind: 'release-links', input }); },
     },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: t.mock.fn(async () => ({
-        metadataArtistId: 'artist-1',
-        metadataReleaseGroupId: 'release-group-1',
-        metadataReleaseId: 'release-1',
-        reconciliationStatus: 'complete',
-      })),
-    },
-    recordAuditEventFn,
+    onSearchNeededFn: () => { calls.push({ kind: 'search' }); throw new Error('a failed start never fails a saved request'); },
+    recordActivityEventFn: () => { calls.push({ kind: 'activity' }); },
+    recordAuditEventFn: async (event) => { calls.push({ kind: 'audit', event }); },
   });
+  const submit = () => service.createMediaRequest({ actorUserId: 'user-B',
+    payload: { artistName: 'Daft Punk', releaseTitle: 'Discovery', requestKind: 'release', musicbrainzReleaseId: askedEditionId, releaseGroupId: 'album', ...payload } });
+  return { calls, created, submit };
+}
 
-  const mediaRequest = await service.createMediaRequest({
-    actorUserId: 'user-1',
-    payload: {
-      artistName: 'Daft Punk',
-      releaseTitle: 'Discovery',
-      requestKind: 'release',
-    },
-    requestMetadata: {
-      ipAddress: '198.51.100.10',
-      userAgent: 'HarmoniarrMediaRequestTest/1.0',
-    },
-  });
-
-  assert.equal(createMediaRequest.mock.callCount(), 1);
-  assert.equal(createMediaRequest.mock.calls[0].arguments[0].requestState, 'already_exists');
-  assert.equal(createMediaRequest.mock.calls[0].arguments[0].matchedMetadataReleaseId, 'release-1');
-  assert.equal(recordAuditEventFn.mock.callCount(), 1);
-  assert.equal(mediaRequest.requestState, 'already_exists');
+test('an album request passes its IDs to the resolver, then locks the album before comparing requests', async () => {
+  const fixture = createAlbumFixture();
+  const request = await fixture.submit();
+  assert.equal(fixture.calls[0].input.musicbrainzReleaseId, askedEditionId);
+  assert.equal(fixture.calls[0].input.releaseGroupId, 'album');
+  assert.deepEqual(fixture.calls.slice(0, 4).map(({ kind }) => kind), ['resolve', 'lock', 'edition', 'own']);
+  assert.equal(fixture.calls[1].metadataReleaseGroupId, 'album-1');
+  assert.equal(fixture.created[0].matchedMetadataReleaseId, 'asked-edition');
+  assert.equal(fixture.created[0].musicbrainzReleaseId, askedEditionId);
+  assert.equal(fixture.created[0].requestState, 'needs_fetch');
+  assert.equal(request.linked, false);
+  assert.equal(Object.hasOwn(request, 'alreadyRequested'), false);
+  assert.equal(fixture.calls.filter(({ kind }) => kind === 'search').length, 1);
 });
 
-test('createLibraryMediaRequestService falls back to structured artist and release matching for local metadata', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-structured-match',
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener', role: 'requester' },
-    existingMatch: {
-      artistName: 'Autechre',
-      releaseGroupId: payload.matchedMetadataReleaseGroupId,
-      releaseGroupTitle: 'Amber',
-      releaseId: payload.matchedMetadataReleaseId,
-      releaseTitle: 'Amber',
-    },
-  }));
-  const searchReleases = t.mock.fn(async ({ query, limit }) => {
-    assert.equal(query, 'Autechre Amber');
-    assert.equal(limit, 5);
-    return { results: [] };
-  });
-  const searchReleasesByArtistAndTitle = t.mock.fn(async ({ artistName, releaseTitle, limit }) => {
-    assert.equal(artistName, 'Autechre');
-    assert.equal(releaseTitle, 'Amber');
-    assert.equal(limit, 5);
-    return {
-      results: [{
-        artistName: 'Autechre',
-        id: 'release-amber',
-        releaseGroupId: 'release-group-amber',
-        title: 'Amber',
-      }],
-    };
-  });
-
-  const service = createLibraryMediaRequestService({
-    mediaRequestStore: {
-      createMediaRequest,
-      findActiveDuplicateRequest: async () => null,
-      getMediaRequestCounts: async () => ({ alreadyExists: 1, needsFetch: 0, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
-    },
-    metadataSearchService: {
-      searchReleases,
-      searchReleasesByArtistAndTitle,
-    },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: t.mock.fn(async () => ({
-        metadataArtistId: 'artist-autechre',
-        metadataReleaseGroupId: 'release-group-amber',
-        metadataReleaseId: 'release-amber',
-        reconciliationStatus: 'complete',
-      })),
-    },
-    recordAuditEventFn: async () => {},
-  });
-
-  const mediaRequest = await service.createMediaRequest({
-    actorUserId: 'user-1',
-    payload: {
-      artistName: 'Autechre',
-      releaseTitle: 'Amber',
-      requestKind: 'release',
-    },
-  });
-
-  const storedRequest = createMediaRequest.mock.calls[0].arguments[0];
-  assert.equal(searchReleases.mock.callCount(), 1);
-  assert.equal(searchReleasesByArtistAndTitle.mock.callCount(), 1);
-  assert.equal(storedRequest.requestState, 'already_exists');
-  assert.equal(storedRequest.matchedMetadataReleaseId, 'release-amber');
-  assert.equal(storedRequest.evidence.localReleaseMatchStrategy, 'structured_artist_title');
-  assert.equal(storedRequest.evidence.localReleaseResultCount, 0);
-  assert.equal(storedRequest.evidence.structuredLocalReleaseResultCount, 1);
-  assert.equal(mediaRequest.requestState, 'already_exists');
+test('an album request joins the edition someone already asked for and remembers what was asked', async () => {
+  const fixture = createAlbumFixture({ edition: { linkedRequestId: 'request-primary', metadataReleaseId: 'shared-edition',
+    musicbrainzReleaseId: sharedEditionId, reason: 'active_request' } });
+  const request = await fixture.submit();
+  assert.equal(request.linked, true);
+  assert.equal(fixture.created[0].linkedRequestId, 'request-primary');
+  assert.equal(fixture.created[0].matchedMetadataReleaseId, 'shared-edition');
+  assert.equal(fixture.created[0].musicbrainzReleaseId, sharedEditionId);
+  assert.equal(fixture.created[0].evidence.requestedMusicbrainzReleaseId, askedEditionId);
+  assert.equal(fixture.created[0].evidence.dedupLinkedToRequestId, 'request-primary');
+  assert.equal(fixture.created[0].evidence.dedupMatchMethod, 'musicbrainz_release_group_id');
+  assert.deepEqual(fixture.calls.find(({ kind }) => kind === 'release-links').input.targetUserIds, ['user-B']);
+  const audit = fixture.calls.find(({ kind }) => kind === 'audit').event;
+  assert.equal(audit.details.linkedToRequestId, 'request-primary');
 });
 
-test('createLibraryMediaRequestService does not run structured lookup after combined search matches', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-combined-match',
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener', role: 'requester' },
-    existingMatch: null,
-  }));
-  const searchReleasesByArtistAndTitle = t.mock.fn(async () => {
-    throw new Error('structured lookup should not be called');
-  });
-
-  const service = createLibraryMediaRequestService({
-    mediaRequestStore: {
-      createMediaRequest,
-      findActiveDuplicateRequest: async () => null,
-      getMediaRequestCounts: async () => ({ alreadyExists: 1, needsFetch: 0, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
-    },
-    metadataSearchService: {
-      searchReleases: t.mock.fn(async () => ({
-        results: [{
-          artistName: 'Daft Punk',
-          id: 'release-1',
-          releaseGroupId: 'release-group-1',
-          title: 'Discovery',
-        }],
-      })),
-      searchReleasesByArtistAndTitle,
-    },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: async () => ({
-        metadataArtistId: 'artist-1',
-        metadataReleaseGroupId: 'release-group-1',
-        metadataReleaseId: 'release-1',
-        reconciliationStatus: 'complete',
-      }),
-    },
-    recordAuditEventFn: async () => {},
-  });
-
-  await service.createMediaRequest({
-    actorUserId: 'user-1',
-    payload: {
-      artistName: 'Daft Punk',
-      releaseTitle: 'Discovery',
-      requestKind: 'release',
-    },
-  });
-
-  assert.equal(searchReleasesByArtistAndTitle.mock.callCount(), 0);
-  assert.equal(createMediaRequest.mock.calls[0].arguments[0].evidence.localReleaseMatchStrategy, 'combined_query');
+test('an album already in the library is saved as existing without a link', async () => {
+  const fixture = createAlbumFixture({ edition: { metadataReleaseId: 'owned-edition', reason: 'library', requestState: 'already_exists' } });
+  const request = await fixture.submit();
+  assert.equal(fixture.created[0].requestState, 'already_exists');
+  assert.equal(fixture.created[0].matchedMetadataReleaseId, 'owned-edition');
+  assert.equal(request.linked, false);
+  assert.equal(fixture.calls.some(({ kind }) => kind === 'search'), false);
 });
 
-test('createLibraryMediaRequestService keeps matched releases in needs_fetch when the library is incomplete', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-3',
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener', role: 'requester' },
-    existingMatch: {
-      artistName: 'Daft Punk',
-      releaseGroupId: payload.matchedMetadataReleaseGroupId,
-      releaseTitle: 'Discovery',
-    },
-  }));
+test('asking again returns the existing request without saving or announcing anything', async () => {
+  const fixture = createAlbumFixture({ existing: [{ attached: true, id: 'request-old', requestState: 'needs_fetch', requestedForUserId: 'user-B' }] });
+  const request = await fixture.submit();
+  assert.equal(request.id, 'request-old');
+  assert.equal(request.alreadyRequested, true);
+  assert.equal(request.linked, false);
+  assert.equal(fixture.created.length, 0);
+  assert.equal(fixture.calls.some(({ kind }) => ['activity', 'audit', 'repair', 'search'].includes(kind)), false);
+});
+
+test('asking again repairs an existing request only when it cannot move', async () => {
+  const own = (requestState, attached) => [{ attached, id: 'request-old', requestState, requestedForUserId: 'user-B' }];
+  const inLibrary = { reason: 'library', requestState: 'already_exists' };
+  for (const [existing, edition, repaired] of [
+    [own('needs_fetch', false), {}, true],
+    [own('needs_review', false), inLibrary, true],
+    [own('already_exists', true), {}, true],
+    [own('already_exists', true), inLibrary, false],
+    [own('needs_fetch', true), inLibrary, false],
+  ]) {
+    const fixture = createAlbumFixture({ edition, existing });
+    await fixture.submit();
+    const repairs = fixture.calls.filter(({ kind }) => kind === 'repair');
+    assert.equal(repairs.length, repaired ? 1 : 0);
+    assert.equal(fixture.calls.some(({ kind }) => kind === 'search'), repaired && edition.requestState !== 'already_exists');
+    if (repaired) {
+      assert.equal(repairs[0].repair.mediaRequestId, 'request-old');
+      assert.equal(repairs[0].repair.matchedMetadataReleaseId, 'asked-edition');
+      assert.equal(repairs[0].repair.requestState, edition.requestState ?? 'needs_fetch');
+      assert.ok(Date.parse(repairs[0].repair.evidencePatch.repairedAt));
+      assert.equal(fixture.calls.find(({ kind }) => kind === 'audit').event.eventType, 'media_request_repaired');
+    }
+  }
+});
+
+test('a request with no exact album match needs review instead of pretending to search', async () => {
+  const created = [];
   const service = createLibraryMediaRequestService({
     mediaRequestStore: {
-      createMediaRequest,
+      createMediaRequest: async (request) => { created.push(request); return { ...request, id: 'request-review', requestedForUser: { id: 'user-1' } }; },
       findActiveDuplicateRequest: async () => null,
-      getMediaRequestCounts: async () => ({ alreadyExists: 0, needsFetch: 1, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
     },
-    metadataSearchService: {
-      searchReleases: t.mock.fn(async () => ({
-        results: [{
-          artistName: 'Daft Punk',
-          id: 'release-1',
-          releaseGroupId: 'release-group-1',
-          title: 'Discovery',
-        }],
-      })),
-    },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: t.mock.fn(async () => ({
-        metadataArtistId: 'artist-1',
-        metadataReleaseGroupId: 'release-group-1',
-        metadataReleaseId: 'release-1',
-        reconciliationStatus: 'missing',
-      })),
-    },
+    metadataSearchService: { searchReleasesByArtistAndTitle: async () => ({ results: [{ id: 'kind', artistName: 'Miles Davis', title: 'Kind of Blue', releaseGroupId: 'g', source: {} }] }) },
     recordAuditEventFn: async () => {},
   });
+  for (const payload of [{ requestKind: 'release', releaseTitle: 'Blue' }, { requestKind: 'track', trackTitle: 'So What' }]) {
+    await service.createMediaRequest({ actorUserId: 'user-1', payload: { artistName: 'Miles Davis', ...payload } });
+  }
+  assert.deepEqual(created.map(({ requestState }) => requestState), ['needs_review', 'needs_review']);
+  assert.ok(created.every(({ matchedMetadataReleaseId }) => matchedMetadataReleaseId === null));
+});
 
-  const mediaRequest = await service.createMediaRequest({
-    actorUserId: 'user-3',
-    payload: {
-      artistName: 'Daft Punk',
-      releaseTitle: 'Discovery',
-      requestKind: 'release',
-    },
-  });
-
-  assert.equal(createMediaRequest.mock.callCount(), 1);
-  assert.equal(createMediaRequest.mock.calls[0].arguments[0].requestState, 'needs_fetch');
-  assert.equal(createMediaRequest.mock.calls[0].arguments[0].matchedMetadataReleaseId, 'release-1');
-  assert.equal(mediaRequest.requestState, 'needs_fetch');
+test('album lookup failures reach the person with their own message', async () => {
+  for (const [status, code] of [[503, 'media_request_metadata_unavailable'], [404, 'media_request_release_not_found']]) {
+    const service = createLibraryMediaRequestService({
+      mediaRequestStore: { createMediaRequest: async () => assert.fail('nothing may be saved') },
+      releaseResolver: { resolveRelease: async () => { throw createApiError(status, code, 'plain message'); } },
+    });
+    await assert.rejects(service.createMediaRequest({ actorUserId: 'user-1', payload: { artistName: 'A', releaseTitle: 'B', requestKind: 'release' } }),
+      { status, code, message: 'plain message' });
+  }
 });
 
 test('createLibraryMediaRequestService classifies supported external URLs as fetchable requests', async (t) => {
@@ -920,53 +811,6 @@ test('createLibraryMediaRequestService rejects delegated targets that still requ
   );
 });
 
-test('createLibraryMediaRequestService links duplicate requests to existing primary by MBID', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-linked',
-    linkedRequestId: payload.linkedRequestId,
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener-2', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener-2', role: 'requester' },
-  }));
-  const recordAuditEventFn = t.mock.fn(async () => {});
-  const service = createLibraryMediaRequestService({
-    mediaRequestStore: {
-      createMediaRequest,
-      findActiveDuplicateRequest: t.mock.fn(async () => ({
-        id: 'request-primary',
-        musicbrainzReleaseId: 'mbid-discovery',
-        requestedForUser: { id: 'user-A' },
-        requestState: 'needs_fetch',
-      })),
-      getMediaRequestCounts: async () => ({ alreadyExists: 0, needsFetch: 1, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
-    },
-    metadataSearchService: {
-      searchReleases: async () => ({ results: [] }),
-    },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: async () => null,
-    },
-    recordAuditEventFn,
-  });
-
-  const mediaRequest = await service.createMediaRequest({
-    actorUserId: 'user-B',
-    payload: {
-      artistName: 'Daft Punk',
-      musicbrainzReleaseId: 'mbid-discovery',
-      releaseTitle: 'Discovery',
-      requestKind: 'release',
-    },
-  });
-
-  assert.equal(createMediaRequest.mock.calls[0].arguments[0].linkedRequestId, 'request-primary');
-  assert.equal(mediaRequest.linked, true);
-  assert.equal(recordAuditEventFn.mock.calls[0].arguments[0].details.linked, true);
-  assert.equal(recordAuditEventFn.mock.calls[0].arguments[0].details.linkedToRequestId, 'request-primary');
-});
-
 test('createLibraryMediaRequestService links duplicate requests by text match when no MBID', async (t) => {
   const createMediaRequest = t.mock.fn(async (payload) => ({
     id: 'request-linked-text',
@@ -1014,55 +858,6 @@ test('createLibraryMediaRequestService links duplicate requests by text match wh
   assert.equal(createMediaRequest.mock.calls[0].arguments[0].linkedRequestId, 'request-primary-text');
 });
 
-test('createLibraryMediaRequestService does not dedup already_exists requests', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-no-dedup',
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener', role: 'requester' },
-  }));
-  const findActiveDuplicateRequest = t.mock.fn(async () => null);
-  const service = createLibraryMediaRequestService({
-    mediaRequestStore: {
-      createMediaRequest,
-      findActiveDuplicateRequest,
-      getMediaRequestCounts: async () => ({ alreadyExists: 1, needsFetch: 0, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
-    },
-    metadataSearchService: {
-      searchReleases: t.mock.fn(async () => ({
-        results: [{
-          artistName: 'Daft Punk',
-          id: 'release-1',
-          releaseGroupId: 'release-group-1',
-          title: 'Discovery',
-        }],
-      })),
-    },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: t.mock.fn(async () => ({
-        metadataReleaseGroupId: 'release-group-1',
-        metadataReleaseId: 'release-1',
-        reconciliationStatus: 'complete',
-      })),
-    },
-    recordAuditEventFn: async () => {},
-  });
-
-  const mediaRequest = await service.createMediaRequest({
-    actorUserId: 'user-1',
-    payload: {
-      artistName: 'Daft Punk',
-      releaseTitle: 'Discovery',
-      requestKind: 'release',
-    },
-  });
-
-  assert.equal(mediaRequest.linked, false);
-  assert.equal(findActiveDuplicateRequest.mock.callCount(), 0);
-});
-
 test('createLibraryMediaRequestService creates unlinked request when no duplicate exists', async (t) => {
   const createMediaRequest = t.mock.fn(async (payload) => ({
     id: 'request-solo',
@@ -1099,89 +894,6 @@ test('createLibraryMediaRequestService creates unlinked request when no duplicat
 
   assert.equal(mediaRequest.linked, false);
   assert.equal(createMediaRequest.mock.calls[0].arguments[0].linkedRequestId, null);
-});
-
-test('createLibraryMediaRequestService stores musicbrainzReleaseId on request creation', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-mbid',
-    musicbrainzReleaseId: payload.musicbrainzReleaseId,
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener', role: 'requester' },
-  }));
-  const service = createLibraryMediaRequestService({
-    mediaRequestStore: {
-      createMediaRequest,
-      findActiveDuplicateRequest: t.mock.fn(async () => null),
-      getMediaRequestCounts: async () => ({ alreadyExists: 0, needsFetch: 1, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
-    },
-    metadataSearchService: {
-      searchReleases: async () => ({ results: [] }),
-    },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: async () => null,
-    },
-    recordAuditEventFn: async () => {},
-  });
-
-  await service.createMediaRequest({
-    actorUserId: 'user-1',
-    payload: {
-      artistName: 'Radiohead',
-      musicbrainzReleaseId: 'mbid-ok-computer',
-      releaseTitle: 'OK Computer',
-      requestKind: 'release',
-    },
-  });
-
-  assert.equal(createMediaRequest.mock.calls[0].arguments[0].musicbrainzReleaseId, 'mbid-ok-computer');
-});
-
-test('createLibraryMediaRequestService records dedup evidence in request evidence', async (t) => {
-  const createMediaRequest = t.mock.fn(async (payload) => ({
-    id: 'request-evidence',
-    evidence: payload.evidence,
-    requestKind: payload.requestKind,
-    requestState: payload.requestState,
-    requestedByUser: { id: payload.requestedByUserId, username: 'listener', role: 'requester' },
-    requestedForUser: { id: payload.requestedForUserId, username: 'listener', role: 'requester' },
-  }));
-  const service = createLibraryMediaRequestService({
-    mediaRequestStore: {
-      createMediaRequest,
-      findActiveDuplicateRequest: t.mock.fn(async () => ({
-        id: 'request-primary',
-        musicbrainzReleaseId: 'mbid-x',
-        requestedForUser: { id: 'user-A' },
-        requestState: 'needs_fetch',
-      })),
-      getMediaRequestCounts: async () => ({ alreadyExists: 0, needsFetch: 1, needsReview: 0, totalRequests: 1 }),
-      listMediaRequests: async () => ({ mediaRequests: [] }),
-    },
-    metadataSearchService: {
-      searchReleases: async () => ({ results: [] }),
-    },
-    releaseAvailabilityStore: {
-      getReleaseAvailability: async () => null,
-    },
-    recordAuditEventFn: async () => {},
-  });
-
-  await service.createMediaRequest({
-    actorUserId: 'user-B',
-    payload: {
-      artistName: 'Aphex Twin',
-      musicbrainzReleaseId: 'mbid-x',
-      releaseTitle: 'Selected Ambient Works',
-      requestKind: 'release',
-    },
-  });
-
-  const evidence = createMediaRequest.mock.calls[0].arguments[0].evidence;
-  assert.equal(evidence.dedupLinkedToRequestId, 'request-primary');
-  assert.equal(evidence.dedupMatchMethod, 'musicbrainz_release_id');
 });
 
 test('createLibraryMediaRequestService stores expectedReleaseDate for pre-requests', async (t) => {

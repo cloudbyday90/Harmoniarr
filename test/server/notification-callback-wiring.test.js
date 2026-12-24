@@ -10,7 +10,7 @@ test('library-media-request-service calls onRequestCreatedFn after creating a re
     createMediaRequest: async (data) => ({ ...data, id: 'req-1' }),
     findActiveDuplicateRequest: async () => null,
   };
-  const metadataSearchService = { searchReleases: async () => ({ results: [] }) };
+  const metadataSearchService = { searchReleasesByArtistAndTitle: async () => ({ results: [] }) };
 
   const service = createLibraryMediaRequestService({
     withRequestTransaction: async (work) => work({ query: async () => ({ rows: [] }) }),
@@ -42,7 +42,7 @@ test('library-media-request-service does not call onRequestCreatedFn when null',
     createMediaRequest: async (data) => ({ ...data, id: 'req-1' }),
     findActiveDuplicateRequest: async () => null,
   };
-  const metadataSearchService = { searchReleases: async () => ({ results: [] }) };
+  const metadataSearchService = { searchReleasesByArtistAndTitle: async () => ({ results: [] }) };
 
   const service = createLibraryMediaRequestService({
     withRequestTransaction: async (work) => work({ query: async () => ({ rows: [] }) }),
@@ -68,7 +68,7 @@ test('library-media-request-service swallows onRequestCreatedFn errors', async (
     createMediaRequest: async (data) => ({ ...data, id: 'req-1' }),
     findActiveDuplicateRequest: async () => null,
   };
-  const metadataSearchService = { searchReleases: async () => ({ results: [] }) };
+  const metadataSearchService = { searchReleasesByArtistAndTitle: async () => ({ results: [] }) };
 
   const service = createLibraryMediaRequestService({
     withRequestTransaction: async (work) => work({ query: async () => ({ rows: [] }) }),

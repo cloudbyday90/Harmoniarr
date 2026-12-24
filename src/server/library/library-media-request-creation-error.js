@@ -12,7 +12,9 @@ import { mapDatabaseError, normalizeDatabaseConnectionError } from '../database-
 const publicRequestErrorCodes = new Set([
   'app_user_not_found',
   'forbidden',
+  'media_request_metadata_unavailable',
   'media_request_no_eligible_targets',
+  'media_request_release_not_found',
   'media_request_target_ineligible',
   'recovery_lock_conflict',
   'validation_error',
@@ -21,7 +23,7 @@ const publicRequestErrorCodes = new Set([
 export function normalizeMediaRequestCreationError(error) {
   const mapped = normalizeDatabaseConnectionError(mapDatabaseError(error));
   if (mapped !== error) return mapped;
-  if (error?.status >= 400 && error.status < 500 && publicRequestErrorCodes.has(error.code)) {
+  if (error?.status >= 400 && error.status <= 503 && publicRequestErrorCodes.has(error.code)) {
     return error;
   }
   const publicError = createApiError(

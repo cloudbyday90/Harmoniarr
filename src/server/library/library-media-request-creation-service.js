@@ -13,6 +13,7 @@ import { lockAppUserEligibility } from '../app-user-eligibility-lock-store.js';
 import { buildMediaRequestTargetEligibility } from '../media-request-target-eligibility.js';
 import { createDatabaseTransactionRunner } from '../database-transaction-service.js';
 import { normalizeExternalMediaSource } from './external-media-source-parser.js';
+import { createLibraryMediaRequestOverlapStore } from './library-media-request-overlap-store.js';
 import { createLibraryMediaRequestStore } from './library-media-request-store.js';
 
 function publishOptionalEffect(callback, payload) {
@@ -24,17 +25,75 @@ function publishOptionalEffect(callback, payload) {
   }
 }
 
+function canSearch(request) {
+  return request.requestState === 'needs_fetch' && Boolean(request.matchedMetadataReleaseId);
+}
+
 export function createLibraryMediaRequestCreationService({
   externalIntakeService = null,
   getAppUserById = createAppUserService().getAppUserById,
   mediaRequestStore = createLibraryMediaRequestStore(),
   onRequestCreatedFn = null,
+  onSearchNeededFn = null,
   recordActivityEventFn = null,
   recordAuditEventFn = recordAuditEvent,
+  requestOverlapStore = createLibraryMediaRequestOverlapStore(),
   withRequestTransaction = createDatabaseTransactionRunner(),
 } = {}) {
-  async function createRequestFamily({ request, targetUserIds, ineligible = null, requestMetadata = null }) {
-    const normalizedSource = request.requestKind === 'external_url'
+  function buildAuditContext({ entityId, request, requestMetadata }) {
+    return {
+      actorType: 'app_user',
+      actorUserId: request.requestedByUserId,
+      entityId,
+      entityType: 'media_request',
+      ipAddress: requestMetadata?.ipAddress ?? null,
+      userAgent: requestMetadata?.userAgent ?? null,
+    };
+  }
+
+  /**
+   * One album is one download. Picks the shared edition, finds people who
+   * already asked, and repairs their request when it could not move.
+   */
+  async function resolveAlbumOverlap({ queryable, request, requestMetadata, targetUserIds }) {
+    const album = { artistName: request.artistName, metadataReleaseGroupId: request.matchedMetadataReleaseGroupId ?? null,
+      queryable, releaseTitle: request.releaseTitle };
+    await requestOverlapStore.lockAlbum(album);
+    const edition = request.matchedMetadataReleaseId
+      ? await requestOverlapStore.resolveEdition({ ...album, metadataReleaseId: request.matchedMetadataReleaseId }) : null;
+    const existing = await requestOverlapStore.listOwnRequests({ ...album, targetUserIds,
+      musicbrainzReleaseIds: [request.evidence?.requestedMusicbrainzReleaseId, request.musicbrainzReleaseId].filter(Boolean) });
+    if (!edition) return { existing, repaired: [], request };
+
+    const evidence = {
+      ...request.evidence,
+      albumEditionReason: edition.reason,
+      matchedReleaseId: edition.metadataReleaseId,
+      ...(edition.linkedRequestId ? { dedupLinkedToRequestId: edition.linkedRequestId, dedupMatchMethod: 'musicbrainz_release_group_id' } : {}),
+    };
+    const shared = { linkedRequestId: edition.linkedRequestId, matchedMetadataReleaseGroupId: request.matchedMetadataReleaseGroupId,
+      matchedMetadataReleaseId: edition.metadataReleaseId, musicbrainzReleaseId: edition.musicbrainzReleaseId, requestState: edition.requestState };
+    if (edition.linkedRequestId) {
+      await requestOverlapStore.releaseFinishedLinks({ linkedRequestId: edition.linkedRequestId, queryable, targetUserIds });
+    }
+    const repaired = existing.filter((own) => !own.attached || own.requestState === 'needs_review'
+      || (own.requestState === 'already_exists' && edition.requestState === 'needs_fetch'));
+    for (const own of repaired) {
+      await mediaRequestStore.repairMediaRequest({ ...shared, evidencePatch: { ...evidence, repairedAt: new Date().toISOString() },
+        mediaRequestId: own.id, queryable });
+      await recordAuditEventFn({
+        ...buildAuditContext({ entityId: own.id, request, requestMetadata }),
+        details: { previousState: own.requestState, requestId: own.id, requestState: edition.requestState },
+        eventType: 'media_request_repaired',
+        summary: `Repaired music request as ${edition.requestState} after it was asked for again`,
+      }, queryable);
+    }
+    return { existing, repaired, request: { ...request, ...shared, evidence } };
+  }
+
+  async function createRequestFamily({ request: preparedRequest, targetUserIds: requestedTargetUserIds, ineligible = null, requestMetadata = null }) {
+    let request = preparedRequest;
+    let targetUserIds = requestedTargetUserIds;    const normalizedSource = request.requestKind === 'external_url'
       && request.requestState === 'needs_fetch' && request.sourceUrl
       ? normalizeExternalMediaSource(request.sourceUrl)
       : null;
@@ -44,15 +103,28 @@ export function createLibraryMediaRequestCreationService({
       // recipient guard in canonical UUID order, then recheck the whole family
       // before creating requests, history, audit records, or provider jobs.
       await lockAppUserEligibility({ userIds: targetUserIds, queryable });
+      const usernames = new Map();
       for (const userId of targetUserIds) {
         const target = await getAppUserById({ userId, queryable });
         if (!buildMediaRequestTargetEligibility(target).eligible) {
           throw createApiError(409, 'media_request_target_ineligible', 'A selected request target is no longer eligible. Refresh users before trying again.');
         }
+        usernames.set(userId, target.username ?? null);
       }
-      let linkedRequestId = null;
-      let evidence = request.evidence;
-      if (request.requestState !== 'already_exists' && request.requestKind !== 'external_url') {
+      let alreadyRequested = [];
+      if (request.requestKind === 'release') {
+        const overlap = await resolveAlbumOverlap({ queryable, request, requestMetadata, targetUserIds });
+        request = overlap.request;
+        alreadyRequested = overlap.existing.map((own) => ({ id: own.requestedForUserId, username: usernames.get(own.requestedForUserId) ?? null }));
+        targetUserIds = targetUserIds.filter((userId) => !alreadyRequested.some(({ id }) => id === userId));
+        if (targetUserIds.length === 0) {
+          const parent = await mediaRequestStore.getMediaRequestById({ mediaRequestId: overlap.existing[0].id, queryable });
+          return { alreadyRequested, children: [], created: false, linked: false, parent, searchNeeded: overlap.repaired.length > 0 && canSearch(request) };
+        }
+      }
+      let linkedRequestId = request.linkedRequestId ?? null;
+      let evidence = request.evidence;      if (request.requestState !== 'already_exists' && request.requestKind !== 'external_url'
+        && !(request.requestKind === 'release' && request.matchedMetadataReleaseId)) {
         const existing = await mediaRequestStore.findActiveDuplicateRequest({
           artistName: request.artistName,
           excludeRequestedForUserId: targetUserIds[0],
@@ -97,14 +169,8 @@ export function createLibraryMediaRequestCreationService({
         });
       }
 
-      const auditContext = {
-        actorType: 'app_user',
-        actorUserId: request.requestedByUserId,
-        entityId: parent.id,
-        entityType: 'media_request',
-        ipAddress: requestMetadata?.ipAddress ?? null,
-        userAgent: requestMetadata?.userAgent ?? null,
-      };
+      const auditContext = buildAuditContext({ entityId: parent.id, request, requestMetadata });
+
       await recordAuditEventFn({
         ...auditContext,
         details: {
@@ -149,10 +215,11 @@ export function createLibraryMediaRequestCreationService({
           });
         }
       }
-      return { children, linked: Boolean(linkedRequestId), parent };
+      return { alreadyRequested, children, created: true, linked: Boolean(linkedRequestId), parent, searchNeeded: canSearch(request) };
     });
 
-    for (const created of [committed.parent, ...committed.children]) {
+    if (committed.searchNeeded) publishOptionalEffect(onSearchNeededFn);
+    for (const created of committed.created ? [committed.parent, ...committed.children] : []) {
       publishOptionalEffect(recordActivityEventFn, {
         actorUserId: request.requestedByUserId,
         entityArtist: request.artistName ?? null,
@@ -162,15 +229,18 @@ export function createLibraryMediaRequestCreationService({
         eventType: 'request_created',
       });
     }
-    publishOptionalEffect(onRequestCreatedFn, {
-      actorUserId: request.requestedByUserId,
-      artistName: request.artistName ?? null,
-      releaseTitle: request.releaseTitle ?? null,
-      requestKind: request.requestKind,
-    });
+    if (committed.created) {
+      publishOptionalEffect(onRequestCreatedFn, {
+        actorUserId: request.requestedByUserId,
+        artistName: request.artistName ?? null,
+        releaseTitle: request.releaseTitle ?? null,
+        requestKind: request.requestKind,
+      });
+    }
 
     return {
       ...committed.parent,
+      ...(committed.created ? {} : { alreadyRequested: true }),
       fanOutChildCount: committed.children.length,
       linked: committed.linked,
       ...(ineligible === null ? {} : {
@@ -178,6 +248,7 @@ export function createLibraryMediaRequestCreationService({
           childCount: committed.children.length,
           children: committed.children.map((child) => child.id),
           ineligible,
+          ...(committed.alreadyRequested.length > 0 ? { alreadyRequested: committed.alreadyRequested } : {}),
           totalTargets: targetUserIds.length,
         },
       }),

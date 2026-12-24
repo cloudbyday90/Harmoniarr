@@ -181,6 +181,30 @@ export async function listImportCandidatesBySourceMediaRequestIds(sourceMediaReq
   return result.rows.map(mapImportCandidate);
 }
 
+/** Whole-album candidates for a release, whoever or whatever started the search. */
+export async function listImportCandidatesByMetadataReleaseIds(metadataReleaseIds, queryable) {
+  if (!Array.isArray(metadataReleaseIds) || metadataReleaseIds.length === 0) {
+    return [];
+  }
+
+  const db = resolveQueryable(queryable);
+  const result = await db.query(
+    `
+      SELECT *
+      FROM import_candidates
+      WHERE normalized_payload @> ANY($1::jsonb[])
+        AND normalized_payload #> '{musicQueue,operatorTrackParticipants}' IS NULL
+      ORDER BY (normalized_payload->>'compositeScore')::numeric DESC NULLS LAST, discovered_at DESC, created_at DESC, id ASC
+    `,
+    [metadataReleaseIds.flatMap((metadataReleaseId) => [
+      JSON.stringify({ requestOwnership: { metadataReleaseId } }),
+      JSON.stringify({ discoveryScope: { metadataReleaseId } }),
+    ])],
+  );
+
+  return result.rows.map(mapImportCandidate);
+}
+
 export async function getImportCandidateById(importCandidateId, queryable) {
   const db = resolveQueryable(queryable);
   const result = await db.query(

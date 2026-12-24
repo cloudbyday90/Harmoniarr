@@ -299,6 +299,10 @@ export function registerLibraryRoutes(app, {
     const responseBody = { ...mediaRequest };
     delete responseBody.fanOut;
 
+    if (fanOut?.alreadyRequested && mediaRequest.alreadyRequested) {
+      responseBody.fanOutMessage = 'Everyone selected already had this request.';
+    }
+
     if (linked) {
       responseBody.linkedMessage = 'Someone has already requested this — you\'ve been added to the queue.';
     }
@@ -308,6 +312,10 @@ export function registerLibraryRoutes(app, {
       responseBody.fanOutChildIds = fanOut.children;
       responseBody.fanOutChildCount = fanOut.childCount;
     }
+    if (fanOut?.alreadyRequested && !mediaRequest.alreadyRequested) {
+      const savedMessage = responseBody.fanOutMessage ?? `Request created for ${fanOut.totalTargets} user${fanOut.totalTargets === 1 ? '' : 's'}.`;
+      responseBody.fanOutMessage = `${savedMessage} ${fanOut.alreadyRequested.length} already had this request.`;
+    }
     if (fanOut?.ineligible.length > 0) {
       responseBody.fanOutIneligibleTargets = fanOut.ineligible;
       const savedMessage = responseBody.fanOutMessage ?? `Request created for ${fanOut.totalTargets} user${fanOut.totalTargets === 1 ? '' : 's'}.`;
@@ -315,7 +323,7 @@ export function registerLibraryRoutes(app, {
       responseBody.fanOutMessage = `${savedMessage} ${skippedMessage}`;
     }
 
-    response.status(201).json({
+    response.status(mediaRequest.alreadyRequested ? 200 : 201).json({
       mediaRequest: responseBody,
       ok: true,
     });

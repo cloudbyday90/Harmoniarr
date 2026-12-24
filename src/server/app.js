@@ -514,6 +514,9 @@ export function createApp({
     importCandidateAutoDownloadRunService: importCandidateModule.importCandidateAutoDownloadRunService,
     importCandidateAutoSelectionService: importCandidateModule.importCandidateAutoSelectionService,
     importCandidateService: importCandidateModule.importCandidateService,
+    // The metadata module is built after this one, so resolve it when a request arrives.
+    importMusicBrainzRelease: (input) => metadataModule.musicBrainzImportService.importReleaseById(input),
+    listMusicBrainzReleaseGroupReleases: (input) => metadataModule.musicBrainzCatalogService.getReleaseGroupReleases(input),
     maintenanceLockOperationPauseService,
     maintenanceLockService,
     onDiscoveryRequestExhaustedFn: ({ artistName, releaseTitle }) => broadcastAdminNotification({

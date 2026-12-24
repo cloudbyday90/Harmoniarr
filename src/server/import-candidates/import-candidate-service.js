@@ -39,6 +39,7 @@ import {
   insertImportCandidateEvent,
   listImportCandidateFiles,
   listImportCandidates as listImportCandidatesFromRepository,
+  listImportCandidatesByMetadataReleaseIds as listImportCandidatesByMetadataReleaseIdsFromRepository,
   listImportCandidatesBySourceMediaRequestIds as listImportCandidatesBySourceMediaRequestIdsFromRepository,
   replaceImportCandidateFiles,
   transitionImportCandidateStatus,
@@ -476,6 +477,7 @@ export function createImportCandidateService({
   insertImportCandidateEventFn = insertImportCandidateEvent,
   listImportCandidateFilesFn = listImportCandidateFiles,
   listImportCandidatesFn = listImportCandidatesFromRepository,
+  listImportCandidatesByMetadataReleaseIdsFn = listImportCandidatesByMetadataReleaseIdsFromRepository,
   listImportCandidatesBySourceMediaRequestIdsFn = listImportCandidatesBySourceMediaRequestIdsFromRepository,
   listIgnoredUsernamesFn = async () => [],
   listSourceUserReputationIndexFn = async () => new Map(),
@@ -594,6 +596,10 @@ export function createImportCandidateService({
     }
 
     return listImportCandidatesBySourceMediaRequestIdsFn(normalizedIds);
+  }
+
+  async function listImportCandidatesByMetadataReleaseIds({ metadataReleaseIds = [] } = {}) {
+    return listImportCandidatesByMetadataReleaseIdsFn([...new Set(metadataReleaseIds.filter(Boolean))]);
   }
 
   async function getImportCandidate({
@@ -1156,6 +1162,7 @@ export function createImportCandidateService({
     holdImportCandidate,
     ingestSlskdSearchResponses,
     listImportCandidates,
+    listImportCandidatesByMetadataReleaseIds,
     listImportCandidatesBySourceMediaRequestIds,
     markImportCandidateDownloadFailed,
     markImportCandidateImportBlocked,

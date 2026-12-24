@@ -112,6 +112,7 @@ export function createLibraryDiscoveryHeartbeat({
   libraryDiscoveryDispatchPolicyService = createLibraryDiscoveryDispatchPolicyService(),
   markDueAutomaticDiscoveryRequestsProviderPaused = null,
   onError = () => {},
+  searchRequests = null,
   setIntervalFn = setInterval,
   startLibraryDiscoveryRun = async () => ({ accepted: true }),
 } = {}) {
@@ -135,7 +136,14 @@ export function createLibraryDiscoveryHeartbeat({
     }
   }
 
-  async function runTick() {
+  async function runTickForPendingRequests() {
+    const searchRequested = searchRequests?.takeRequest() ?? false;
+    const result = await runTick({ searchRequested });
+    if (searchRequested && result.skipped) searchRequests.returnRequest();
+    return result;
+  }
+
+  async function runTick({ searchRequested }) {
     const occurredAt = getNow().toISOString();
 
     try {
@@ -205,7 +213,17 @@ export function createLibraryDiscoveryHeartbeat({
       ]);
       const now = getNow();
 
-      if (!shouldStartLibraryDiscoveryHeartbeatRun({
+      if (activeRun && searchRequested) {
+        libraryDiscoveryHeartbeatState.recordHeartbeatOutcome({
+          occurredAt,
+          outcome: 'skipped',
+          skipReason: 'run_in_progress',
+        });
+        return { reason: 'run_in_progress', skipped: true };
+      }
+
+      // A new request is only visible to the snapshot after a run has read it.
+      if (!searchRequested && !shouldStartLibraryDiscoveryHeartbeatRun({
         activeRun,
         intervalMs,
         lastHeartbeatEvaluatedAt: libraryDiscoveryHeartbeatState.getHeartbeatState().lastTickAt,
@@ -250,7 +268,7 @@ export function createLibraryDiscoveryHeartbeat({
   return createIntervalHeartbeatRunner({
     clearIntervalFn,
     intervalMs,
-    onTick: runTick,
+    onTick: runTickForPendingRequests,
     onTickInProgress: async () => {
       const occurredAt = getNow().toISOString();
       libraryDiscoveryHeartbeatState.recordHeartbeatOutcome({

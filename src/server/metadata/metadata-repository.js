@@ -490,6 +490,42 @@ export async function getMetadataReleaseByMusicBrainzReleaseId(musicBrainzReleas
   return result.rows[0] ?? null;
 }
 
+/** Accepts a MusicBrainz release ID or a local release ID; both are UUIDs. */
+export async function findMetadataReleaseByReference(releaseReference, queryable) {
+  const db = resolveQueryable(queryable);
+  const result = await db.query(
+    `
+      SELECT *
+      FROM metadata_releases
+      WHERE musicbrainz_release_id = $1::uuid OR id = $1::uuid
+      ORDER BY (musicbrainz_release_id = $1::uuid) DESC NULLS LAST
+      LIMIT 1
+    `,
+    [releaseReference],
+  );
+
+  return result.rows[0] ?? null;
+}
+
+/** Accepts a MusicBrainz release-group ID or a local release-group ID. */
+export async function listMetadataReleasesByReleaseGroupReference(releaseGroupReference, queryable) {
+  const db = resolveQueryable(queryable);
+  const result = await db.query(
+    `
+      SELECT metadata_releases.*
+      FROM metadata_releases
+      JOIN metadata_release_groups
+        ON metadata_release_groups.id = metadata_releases.metadata_release_group_id
+      WHERE metadata_release_groups.musicbrainz_release_group_id = $1::uuid
+        OR metadata_release_groups.id = $1::uuid
+      ORDER BY metadata_releases.is_canonical DESC, metadata_releases.created_at ASC, metadata_releases.id ASC
+    `,
+    [releaseGroupReference],
+  );
+
+  return result.rows;
+}
+
 export async function listMetadataMediaByReleaseId(metadataReleaseId, queryable) {
   const db = resolveQueryable(queryable);
   const result = await db.query(

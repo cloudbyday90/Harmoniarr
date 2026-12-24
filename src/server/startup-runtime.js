@@ -142,6 +142,7 @@ export async function startServerRuntime({
     onError: (error) => {
       runtimeReporter.writeError(error, { label: 'discovery heartbeat failed' });
     },
+    searchRequests: libraryModule.libraryRequestSearchStarter,
     startLibraryDiscoveryRun: libraryModule.libraryDiscoveryRunService.startLibraryDiscoveryRun,
   });
   const importExecutionHeartbeat = buildImportCandidateExecutionHeartbeat({
@@ -214,6 +215,10 @@ export async function startServerRuntime({
   startupServiceSupervisor.registerService(operationQueueDispatcher);
   startupServiceSupervisor.registerService(metadataRefreshHeartbeat);
   startupServiceSupervisor.registerService(libraryDiscoveryHeartbeat);
+  if (libraryModule.libraryRequestSearchStarter) {
+    libraryModule.libraryRequestSearchStarter.connect(libraryDiscoveryHeartbeat.tick);
+    startupServiceSupervisor.registerService(libraryModule.libraryRequestSearchStarter);
+  }
   startupServiceSupervisor.registerService(importExecutionHeartbeat);
   startupServiceSupervisor.registerService(fulfillmentCorrelationHeartbeat);
   startupServiceSupervisor.registerService(ledgerRetentionHeartbeat);

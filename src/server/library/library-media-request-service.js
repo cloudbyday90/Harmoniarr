@@ -27,6 +27,7 @@ import { createLibraryMediaRequestCreationService } from './library-media-reques
 import { normalizeMediaRequestCreationError } from './library-media-request-creation-error.js';
 import { createLibraryMediaRequestFulfillmentService } from './library-media-request-fulfillment-service.js';
 import { createLibraryMediaRequestNotificationService } from './library-media-request-notification-service.js';
+import { createLibraryMediaRequestReleaseResolverService } from './library-media-request-release-resolver-service.js';
 import { createLibraryReleaseAvailabilityStore } from './library-release-availability-store.js';
 import { createLibraryMediaRequestStore } from './library-media-request-store.js';
 import { canReadMediaRequest } from './library-media-request-access-policy.js';
@@ -96,23 +97,6 @@ function normalizeOptionalUserId(value, fieldName) {
   return normalized;
 }
 
-function normalizeComparableText(value) {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-function textLooksRelated(actual, expected) {
-  const normalizedActual = normalizeComparableText(actual);
-  const normalizedExpected = normalizeComparableText(expected);
-
-  if (!normalizedActual || !normalizedExpected) {
-    return false;
-  }
-
-  return normalizedActual === normalizedExpected
-    || normalizedActual.includes(normalizedExpected)
-    || normalizedExpected.includes(normalizedActual);
-}
-
 function detectExternalProvider(sourceUrl) {
   let parsedUrl;
 
@@ -162,23 +146,6 @@ function buildSummaryMessage(fulfillmentCounts) {
     message: `${fulfillmentCounts.satisfied} request${fulfillmentCounts.satisfied === 1 ? ' is' : 's are'} already available or fulfilled.`,
     status: 'satisfied',
   };
-}
-
-function normalizeOptionalMbReleaseId(value) {
-  if (value == null || value === '') {
-    return null;
-  }
-
-  if (typeof value !== 'string') {
-    return null;
-  }
-
-  const normalized = value.trim();
-  if (normalized.length === 0) {
-    return null;
-  }
-
-  return normalized;
 }
 
 function normalizeOptionalDate(value, fieldName) {
@@ -252,65 +219,6 @@ function buildNormalizedQuery({ artistName, releaseTitle, requestKind, sourceUrl
     .join(' ');
 }
 
-function findExistingRelease(results, { artistName, releaseTitle }) {
-  return results.find((result) => {
-    const artistMatches = textLooksRelated(result.artistName, artistName);
-    const releaseMatches = releaseTitle ? textLooksRelated(result.title, releaseTitle) : true;
-    return artistMatches && releaseMatches;
-  }) ?? null;
-}
-
-async function findLocalMetadataRelease({
-  artistName,
-  metadataSearchService,
-  normalizedQuery,
-  releaseTitle,
-}) {
-  const releaseSearch = await metadataSearchService.searchReleases({
-    limit: 5,
-    query: normalizedQuery,
-  });
-  let matchedRelease = findExistingRelease(releaseSearch.results, {
-    artistName,
-    releaseTitle,
-  });
-
-  const searchEvidence = {
-    localReleaseMatchStrategy: matchedRelease ? 'combined_query' : 'none',
-    localReleaseResultCount: releaseSearch.results.length,
-  };
-
-  if (
-    matchedRelease
-    || !releaseTitle
-    || typeof metadataSearchService.searchReleasesByArtistAndTitle !== 'function'
-  ) {
-    return {
-      matchedRelease,
-      searchEvidence,
-    };
-  }
-
-  const structuredReleaseSearch = await metadataSearchService.searchReleasesByArtistAndTitle({
-    artistName,
-    limit: 5,
-    releaseTitle,
-  });
-  matchedRelease = findExistingRelease(structuredReleaseSearch.results, {
-    artistName,
-    releaseTitle,
-  });
-
-  return {
-    matchedRelease,
-    searchEvidence: {
-      ...searchEvidence,
-      localReleaseMatchStrategy: matchedRelease ? 'structured_artist_title' : 'none',
-      structuredLocalReleaseResultCount: structuredReleaseSearch.results.length,
-    },
-  };
-}
-
 function normalizeOptionalUserIdList(value, fieldName) {
   if (!Array.isArray(value)) {
     return null;
@@ -343,11 +251,20 @@ export function createLibraryMediaRequestService({
   mediaRequestFulfillmentService = createLibraryMediaRequestFulfillmentService(),
   mediaRequestNotificationService = createLibraryMediaRequestNotificationService(),
   metadataSearchService = createMetadataSearchService(),
+  importMusicBrainzRelease = null,
+  listMusicBrainzReleaseGroupReleases = null,
+  releaseResolver = createLibraryMediaRequestReleaseResolverService({
+    getReleaseGroupReleases: listMusicBrainzReleaseGroupReleases,
+    importReleaseById: importMusicBrainzRelease,
+    metadataSearchService,
+  }),
   releaseAvailabilityStore = createLibraryReleaseAvailabilityStore(),
+  requestOverlapStore,
   recordActivityEventFn = null,
   activityEventStore,
   recordAuditEventFn = recordAuditEvent,
   onRequestCreatedFn = null,
+  onSearchNeededFn = null,
   withRequestTransaction,
 } = {}) {
   const requestCreationService = createLibraryMediaRequestCreationService({
@@ -355,8 +272,10 @@ export function createLibraryMediaRequestService({
     getAppUserById,
     mediaRequestStore,
     onRequestCreatedFn,
+    onSearchNeededFn,
     recordActivityEventFn,
     recordAuditEventFn,
+    requestOverlapStore,
     withRequestTransaction,
   });
   const requestLifecycleService = createLibraryMediaRequestLifecycleService({
@@ -489,10 +408,10 @@ export function createLibraryMediaRequestService({
     });
   }
 
-  async function prepareMediaRequest({ actorUserId, draft, expectedReleaseDate, normalizedQuery, payload }) {
+  async function prepareMediaRequest({ actorUserId, draft, expectedReleaseDate, normalizedQuery, payload, requestMetadata }) {
     let matchedMetadataReleaseGroupId = null;
     let matchedMetadataReleaseId = null;
-    let musicbrainzReleaseId = normalizeOptionalMbReleaseId(payload?.musicbrainzReleaseId);
+    let musicbrainzReleaseId = null;
     let requestState = 'needs_fetch';
     let sourceProvider = null;
     let evidence = {
@@ -509,33 +428,42 @@ export function createLibraryMediaRequestService({
         providerSupported: Boolean(sourceProvider),
       };
     } else {
-      const { matchedRelease, searchEvidence } = await findLocalMetadataRelease({
+      const { evidence: matchEvidence, release } = await releaseResolver.resolveRelease({
+        actorUserId,
         artistName: draft.artistName,
-        metadataSearchService,
-        normalizedQuery,
+        musicbrainzReleaseId: payload?.musicbrainzReleaseId,
+        releaseGroupId: payload?.releaseGroupId,
         releaseTitle: draft.releaseTitle,
+        requestMetadata,
       });
 
       evidence = {
         ...evidence,
-        ...searchEvidence,
+        ...matchEvidence,
       };
 
-      if (matchedRelease) {
-        const releaseAvailability = await releaseAvailabilityStore.getReleaseAvailability({
-          metadataReleaseId: matchedRelease.id,
-        });
-
-        matchedMetadataReleaseGroupId = releaseAvailability?.metadataReleaseGroupId ?? matchedRelease.releaseGroupId ?? null;
-        matchedMetadataReleaseId = matchedRelease.id;
-        requestState = releaseAvailability?.reconciliationStatus === 'complete'
-          ? 'already_exists'
-          : 'needs_fetch';
-        evidence = {
-          ...evidence,
-          releaseAvailabilityStatus: releaseAvailability?.reconciliationStatus ?? 'missing',
-          matchedReleaseId: matchedRelease.id,
-        };
+      if (release) {
+        matchedMetadataReleaseGroupId = release.metadataReleaseGroupId;
+        matchedMetadataReleaseId = release.metadataReleaseId;
+        musicbrainzReleaseId = release.musicbrainzReleaseId;
+        // Whole albums are compared with the library later, together with every
+        // other edition and under the album lock.
+        if (draft.requestKind === 'track') {
+          const releaseAvailability = await releaseAvailabilityStore.getReleaseAvailability({
+            metadataReleaseId: release.metadataReleaseId,
+          });
+          requestState = releaseAvailability?.reconciliationStatus === 'complete'
+            ? 'already_exists'
+            : 'needs_fetch';
+          evidence = {
+            ...evidence,
+            releaseAvailabilityStatus: releaseAvailability?.reconciliationStatus ?? 'missing',
+            matchedReleaseId: release.metadataReleaseId,
+          };
+        }
+      } else {
+        // Nothing can search for a request that has no album, so say so now.
+        requestState = 'needs_review';
       }
     }
 
@@ -559,7 +487,7 @@ export function createLibraryMediaRequestService({
   }
 
   async function createRequestsForTargets({ targetUserIds, ineligible = null, requestMetadata, ...input }) {
-    const request = await prepareMediaRequest(input);
+    const request = await prepareMediaRequest({ ...input, requestMetadata });
     return requestCreationService.createRequestFamily({ request, targetUserIds, ineligible, requestMetadata });
   }
 
