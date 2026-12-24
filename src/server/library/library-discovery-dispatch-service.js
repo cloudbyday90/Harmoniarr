@@ -110,6 +110,13 @@ export function createLibraryDiscoveryDispatchService({
       return null;
     }
 
+    // People following the artist already want this album, so it is their
+    // download. Someone else who asks for it shares the progress.
+    const followers = claimedRequest.operatorLinks ?? [];
+    if (followers.length > 0 && !followers.some((link) => link.appUserId === sourceRequestedForUserId)) {
+      return null;
+    }
+
     return {
       metadataArtistId: claimedRequest?.metadataArtistId ?? null,
       metadataReleaseGroupId: claimedRequest?.metadataReleaseGroupId ?? null,

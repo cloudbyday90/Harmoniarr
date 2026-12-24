@@ -1259,3 +1259,29 @@ test('dispatchReadyDiscoveryRequests skips per-track fallback when disabled by d
   assert.equal(startSearch.mock.callCount(), 1);
   assert.equal(markDiscoveryRequestExhausted.mock.calls[0].arguments[0].reasonCode, 'discovery_search_attempts_exhausted');
 });
+
+test('a requested album that a followed artist already wants belongs to the people following it', async (t) => {
+  for (const [requesterId, isFollower] of [['requester-1', false], ['operator-2', true]]) {
+    const claimedRequests = [{
+      artistName: 'Autechre',
+      evidence: { sourceMediaRequestId: 'request-1', sourceRequestedByUserId: requesterId, sourceRequestedForUserId: requesterId },
+      metadataReleaseId: 'release-1',
+      operatorLinks: [{ appUserId: 'operator-1', wantedReleaseId: 'wanted-1' }, { appUserId: 'operator-2', wantedReleaseId: 'wanted-2' }],
+      releaseTitle: 'Confield',
+    }];
+    const ingestSlskdSearchResponses = t.mock.fn(async () => ({ candidateCount: 1, fileCount: 4 }));
+    const service = createLibraryDiscoveryDispatchService({
+      dispatchBatchSize: 1,
+      importCandidateService: { ingestSlskdSearchResponses },
+      libraryDiscoveryRequestStore: {
+        claimNextReadyAutomaticDiscoveryRequest: async () => claimedRequests.shift() ?? null,
+        recordDiscoverySearchSuccess: async () => {},
+      },
+      slskdService: { startSearch: async () => ({ id: 'search-1' }) },
+    });
+    await service.dispatchReadyDiscoveryRequests();
+    const ingested = ingestSlskdSearchResponses.mock.calls[0].arguments[0];
+    assert.equal(ingested.requestOwnership?.sourceMediaRequestId, isFollower ? 'request-1' : undefined);
+    assert.deepEqual(ingested.discoveryScope, { metadataReleaseId: 'release-1' });
+  }
+});

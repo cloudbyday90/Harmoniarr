@@ -11,6 +11,9 @@ import { randomUUID } from 'node:crypto';
 import { after, before, suite, test } from 'node:test';
 import { createApp } from '../../src/server/app.js';
 import { createApiError } from '../../src/server/auth.js';
+import { createImportCandidateService } from '../../src/server/import-candidates/import-candidate-service.js';
+import { createLibraryDiscoveryRequestService } from '../../src/server/library/library-discovery-request-service.js';
+import { createLibraryDiscoveryRequestStore } from '../../src/server/library/library-discovery-request-store.js';
 import { createLibraryModule } from '../../src/server/library/library-module.js';
 import { createIntegrationAppRuntime } from '../../testing/integration/app-runtime.js';
 import { bootstrapAdminSession, loginWithPassword } from '../../testing/integration/auth-helpers.js';
@@ -66,6 +69,15 @@ function draft(overrides = {}) {
 
 async function submit(client, payload) {
   return client.requestJson(path, { csrf: true, json: payload, method: 'POST' });
+}
+
+/** A request saved before albums were matched by ID. */
+async function insertOldRequest(pool, person, { mbid = null, matched = null }) {
+  const result = await pool.query(`INSERT INTO media_requests (requested_by_user_id, requested_for_user_id, request_kind, request_state,
+      artist_name, release_title, normalized_query, musicbrainz_release_id, matched_metadata_release_id, matched_metadata_release_group_id)
+    VALUES ($1, $1, 'release', 'needs_fetch', 'Overlap Artist', 'Blue', 'Overlap Artist Blue', $2, $3, $4) RETURNING id`,
+  [person.id, mbid, matched?.release.id ?? null, matched?.releaseGroup.id ?? null]);
+  return result.rows[0].id;
 }
 
 async function requestRows(pool) {
@@ -301,12 +313,8 @@ suite('integration one download per requested album', () => {
   scenario('asking again repairs a stuck request and one attached to the wrong album', async ({ createPerson, pool }) => {
     const [ana, ben, cat] = [await createPerson('ana'), await createPerson('ben'), await createPerson('cat')];
     const wrong = await importRelease(pool, musicBrainz.other.standard);
-    const insertOld = async (person, { mbid = null, matched = null }) => (await pool.query(`INSERT INTO media_requests (requested_by_user_id, requested_for_user_id,
-        request_kind, request_state, artist_name, release_title, normalized_query, musicbrainz_release_id, matched_metadata_release_id, matched_metadata_release_group_id)
-      VALUES ($1, $1, 'release', 'needs_fetch', 'Overlap Artist', 'Blue', 'Overlap Artist Blue', $2, $3, $4) RETURNING id`,
-    [person.id, mbid, matched?.release.id ?? null, matched?.releaseGroup.id ?? null])).rows[0].id;
-    const stuck = await insertOld(ana, {});
-    const misattached = await insertOld(ben, { mbid: musicBrainz.album.standard, matched: wrong });
+    const stuck = await insertOldRequest(pool, ana, {});
+    const misattached = await insertOldRequest(pool, ben, { mbid: musicBrainz.album.standard, matched: wrong });
 
     const other = await submit(cat.client, draft({ releaseTitle: 'Kind of Blue', musicbrainzReleaseId: musicBrainz.other.standard }));
     assert.equal(other.payload.mediaRequest.linked, false);
@@ -339,5 +347,88 @@ suite('integration one download per requested album', () => {
     const [row, ...rest] = await requestRows(pool);
     assert.equal(rest.length, 0);
     assert.equal(row.matched_metadata_release_id, null);
+  });
+
+  scenario('an old request without an ID is judged by its title, and one with an ID by its album', async ({ createPerson, pool }) => {
+    const [ana, ben, cat] = [await createPerson('ana'), await createPerson('ben'), await createPerson('cat')];
+    const wrong = await importRelease(pool, musicBrainz.other.standard);
+    await importRelease(pool, musicBrainz.album.standard);
+    const deluxe = await importRelease(pool, musicBrainz.album.deluxe);
+    const mistaken = await insertOldRequest(pool, ana, { matched: wrong });
+    const sameAlbum = await insertOldRequest(pool, ben, { mbid: musicBrainz.album.standard, matched: deluxe });
+    const joined = await submit(cat.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
+    const repaired = await submit(ana.client, draft({ releaseGroupId: musicBrainz.album.groupId }));
+    const again = await submit(ben.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
+    assert.equal(joined.payload.mediaRequest.linkedRequestId, sameAlbum);
+    assert.equal(repaired.payload.mediaRequest.id, mistaken);
+    assert.equal(again.payload.mediaRequest.id, sameAlbum);
+    const rows = await requestRows(pool);
+    assert.deepEqual(rows.map((row) => row.edition), Array(3).fill(musicBrainz.album.deluxe));
+  });
+
+  scenario('a waiting request becomes owned when another edition arrives and the person asks again', async ({ createPerson, pool }) => {
+    const ana = await createPerson('ana');
+    const first = await submit(ana.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
+    await importRelease(pool, musicBrainz.album.deluxe);
+    await setLibraryStatus(pool, musicBrainz.album.deluxe, 'complete');
+    const again = await submit(ana.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
+    assert.equal(again.payload.mediaRequest.id, first.payload.mediaRequest.id);
+    assert.equal(again.payload.mediaRequest.requestState, 'already_exists');
+    assert.equal((await requestRows(pool))[0].edition, musicBrainz.album.deluxe);
+  });
+
+  scenario('typed requests can be left and asked for again, and one person can ask for several tracks', async ({ createPerson, pool }) => {
+    const [ana, ben] = [await createPerson('ana'), await createPerson('ben')];
+    await submit(ana.client, draft());
+    const joined = await submit(ben.client, draft());
+    assert.equal(joined.payload.mediaRequest.linked, true);
+    await ben.client.requestJson(`${path}/${joined.payload.mediaRequest.id}/cancel`, { csrf: true, json: {}, method: 'POST' });
+    const again = await submit(ben.client, draft());
+    assert.equal(again.response.status, 201, again.payload.error?.message);
+    assert.equal(again.payload.mediaRequest.linked, true);
+
+    await submit(ana.client, draft({ releaseTitle: 'Kind of Blue', musicbrainzReleaseId: musicBrainz.other.standard }));
+    const tracks = [];
+    for (const trackTitle of ['So What', 'All Blues']) {
+      tracks.push(await submit(ben.client, draft({ requestKind: 'track', releaseTitle: 'Kind of Blue', trackTitle })));
+    }
+    assert.deepEqual(tracks.map(({ response }) => response.status), [201, 201]);
+    assert.deepEqual(tracks.map(({ payload }) => payload.mediaRequest.linked), [true, false]);
+    assert.equal((await requestRows(pool)).length, 6);
+  });
+
+  scenario('an album is not searched or downloaded again while its download is active, and new requests are searched first', async ({ createPerson, pool }) => {
+    const ana = await createPerson('ana');
+    await submit(ana.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
+    await submit(ana.client, draft({ releaseTitle: 'Kind of Blue', musicbrainzReleaseId: musicBrainz.other.standard }));
+    const [blue, kindOfBlue] = (await requestRows(pool)).map((row) => row.matched_metadata_release_id);
+    const getPoolFn = () => pool;
+    await createLibraryDiscoveryRequestService({ getPoolFn }).reconcileDiscoveryRequests();
+    await pool.query(`UPDATE library_discovery_requests SET evidence = evidence || '{"strategy":"eligible_now"}' WHERE metadata_release_id = $1`, [kindOfBlue]);
+    await pool.query(`UPDATE library_discovery_requests SET evidence = evidence || '{"lastSearchId":"first-search"}' WHERE metadata_release_id = $1`, [blue]);
+    const scope = { discoveryScope: { metadataReleaseId: blue } };
+    const active = await seedImportCandidateFixture({ queryable: pool, candidateOverrides: { status: 'downloading',
+      sourceResponseKey: 'first', sourceSearchId: 'first-search', normalizedPayload: scope } });
+    const second = await seedImportCandidateFixture({ queryable: pool, candidateOverrides: { status: 'pending',
+      sourceResponseKey: 'second', sourceSearchId: 'second-search', normalizedPayload: scope } });
+    const candidates = createImportCandidateService({ pool, slskdService: {} });
+    await assert.rejects(candidates.selectImportCandidate({ importCandidateId: second.id }), { code: 'music_queue_candidate_already_active' });
+
+    const store = createLibraryDiscoveryRequestStore({ getPoolFn });
+    const claim = async (queryable) => (await store.claimNextReadyAutomaticDiscoveryRequest({ queryable,
+      dispatchedAt: new Date(Date.now() + 1000).toISOString(), nextSearchAfter: new Date(Date.now() + 60_000).toISOString() }))?.metadataReleaseId;
+    const claimOrder = async () => {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        return [await claim(client), await claim(client)];
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    };
+    assert.deepEqual(await claimOrder(), [kindOfBlue, undefined]);
+    await pool.query("UPDATE import_candidates SET status = 'failed' WHERE id = $1", [active.id]);
+    assert.deepEqual(await claimOrder(), [blue, kindOfBlue]);
   });
 });

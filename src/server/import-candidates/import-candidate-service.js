@@ -660,6 +660,7 @@ export function createImportCandidateService({
         const activeSelection = await musicQueueSelectionGuard.findActiveSelection({
           candidate: currentCandidate,
           client,
+          metadataReleaseId: currentCandidate.normalizedPayload?.discoveryScope?.metadataReleaseId ?? null,
         });
         if (activeSelection) {
           throw createApiError(

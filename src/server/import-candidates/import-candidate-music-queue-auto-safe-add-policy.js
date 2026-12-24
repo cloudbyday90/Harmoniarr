@@ -12,10 +12,19 @@ import { getRecheckMusicQueueContext, getRecheckWantedReleaseIds } from './impor
 export const AUTOMATIC_LIBRARY_ADD_REQUEST_OWNERSHIP_FIELDS = Object.freeze(['metadataArtistId', 'metadataReleaseGroupId', 'metadataReleaseId',
   'sourceMediaRequestId', 'sourceRequestKind', 'sourceRequestedByUserId', 'sourceRequestedForUserId', 'sourceType', 'externalRequestReleaseIntentId']);
 
+/** A request for an artist nobody follows keeps the person's quality choice, and names no wanted release. */
+function hasOnlyRequestQuality(payload) {
+  const context = payload.musicQueue;
+  const requestId = payload.requestOwnership?.sourceMediaRequestId;
+  return !Object.hasOwn(payload, 'musicQueueContext') && typeof requestId === 'string' && requestId.length > 0
+    && context != null && typeof context === 'object' && typeof context.profileCode === 'string'
+    && Object.keys(context).every((key) => ['profileCode', 'minimumBitrateKbps'].includes(key));
+}
+
 /** Presence is ownership evidence even when a retained context is malformed. */
 export function hasPersistedMusicQueueOwnership(candidate) {
   const payload = candidate?.normalizedPayload;
-  return Boolean(payload && typeof payload === 'object'
+  return Boolean(payload && typeof payload === 'object' && !hasOnlyRequestQuality(payload)
     && (Object.hasOwn(payload, 'musicQueue') || Object.hasOwn(payload, 'musicQueueContext')));
 }
 

@@ -154,3 +154,18 @@ test('legacy compatibility policy does not infer revoked or malformed fallback c
   candidate.normalizedPayload.musicQueue.qualityOverride = { ...consent, mode: 'ALLOW_FALLBACK_QUALITY' };
   assert.equal(hasCompatibleAutomaticRecoveryRequirement(candidate, { profileCode: 'lossless_archive', qualityOverride: null }), false);
 });
+
+test('a quality choice on a requested download is not Music Queue ownership', () => {
+  const requested = { requestOwnership: { sourceMediaRequestId: 'request-1', sourceRequestedForUserId: 'person-1' } };
+  for (const [payload, owned] of [
+    [{ ...requested, musicQueue: { profileCode: 'any_available' } }, false],
+    [{ ...requested, musicQueue: { profileCode: 'high_quality', minimumBitrateKbps: 320 } }, false],
+    [{ musicQueue: { profileCode: 'any_available' } }, true],
+    [{ ...requested, musicQueue: {} }, true],
+    [{ ...requested, musicQueue: { profileCode: 'any_available', wantedReleaseId: null } }, true],
+    [{ ...requested, musicQueue: { profileCode: 'any_available', wantedReleaseId: wantedId } }, true],
+    [{ ...requested, musicQueue: { profileCode: 'any_available', operatorTrackScopes: [] } }, true],
+    [{ ...requested, musicQueue: { profileCode: 'any_available' }, musicQueueContext: null }, true],
+    [{ requestOwnership: { sourceMediaRequestId: '' }, musicQueue: { profileCode: 'any_available' } }, true],
+  ]) assert.equal(hasPersistedMusicQueueOwnership({ normalizedPayload: payload }), owned, JSON.stringify(payload));
+});

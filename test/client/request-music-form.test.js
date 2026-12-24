@@ -554,8 +554,8 @@ test('buildMediaRequestSuccessMessage explains repeated, owned and unmatched req
     [{ alreadyRequested: true, requestedForUser: { id: 'u2', username: 'bob' } }, "Blue by Joni Mitchell is already in bob's requests."],
     [{ requestState: 'already_exists' }, 'Blue by Joni Mitchell is already in the library.'],
     [{ requestState: 'already_exists', alreadyRequested: true }, 'Blue by Joni Mitchell is already in the library.'],
-    [{ requestState: 'needs_review' }, 'Blue by Joni Mitchell was saved but needs an admin to pick the right album.'],
-    [{ requestState: 'needs_review', trackTitle: 'Carey' }, 'Carey by Joni Mitchell was saved but needs an admin to pick the right album.'],
+    [{ requestState: 'needs_review' }, 'Blue by Joni Mitchell was saved, but it did not match an album. Search for it and pick the album to start the download.'],
+    [{ requestState: 'needs_review', trackTitle: 'Carey' }, 'Carey by Joni Mitchell was saved, but it did not match an album. Search for it and pick the album to start the download.'],
     [{}, 'Music request submitted and added to your request profile.'],
   ]) {
     assert.equal(buildMediaRequestSuccessMessage({ ...request, ...overrides }, 'u1'), expected);

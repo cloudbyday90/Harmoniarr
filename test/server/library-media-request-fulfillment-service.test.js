@@ -133,4 +133,19 @@ test('everyone who asked for an album follows its shared download, but not one t
     const [enriched] = await service.enrichMediaRequests([request(overrides)]);
     assert.equal(enriched.fulfillmentStatus.code, expected, label);
   }
+  const owned = (sourceMediaRequestId, status, updatedAt, metadataReleaseId = 'edition-1') => ({ id: 'owned', status, updatedAt,
+    normalizedPayload: { requestOwnership: { sourceMediaRequestId, ...(metadataReleaseId ? { metadataReleaseId } : {}) } } });
+  const repaired = { evidence: { repairedAt: '2026-12-24T14:00:00.000Z' } };
+  for (const [label, ownedCandidate, overrides, expected] of [
+    ['its own download', owned('request-1', 'applied', later), {}, 'fulfilled'],
+    ['its own download with no album recorded', owned('request-1', 'downloading', later, null), {}, 'downloading'],
+    ['its own download of the wrong album', owned('request-1', 'downloading', later, 'edition-9'), {}, 'queued'],
+    ['its own download from before a repair', owned('request-1', 'applied', later), repaired, 'queued'],
+    ['a linked download that ended before this person asked', owned('request-0', 'applied', before), { linkedRequestId: 'request-0' }, 'queued'],
+    ['a linked download in progress', owned('request-0', 'downloading', before), { linkedRequestId: 'request-0' }, 'downloading'],
+  ]) {
+    const service = createLibraryMediaRequestFulfillmentService({ listImportCandidatesBySourceMediaRequestIds: async () => [ownedCandidate] });
+    const [enriched] = await service.enrichMediaRequests([request(overrides)]);
+    assert.equal(enriched.fulfillmentStatus.code, expected, label);
+  }
 });

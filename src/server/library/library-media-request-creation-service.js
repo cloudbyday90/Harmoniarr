@@ -76,8 +76,7 @@ export function createLibraryMediaRequestCreationService({
     if (edition.linkedRequestId) {
       await requestOverlapStore.releaseFinishedLinks({ linkedRequestId: edition.linkedRequestId, queryable, targetUserIds });
     }
-    const repaired = existing.filter((own) => !own.attached || own.requestState === 'needs_review'
-      || (own.requestState === 'already_exists' && edition.requestState === 'needs_fetch'));
+    const repaired = existing.filter((own) => !own.attached || own.requestState !== edition.requestState);
     for (const own of repaired) {
       await mediaRequestStore.repairMediaRequest({ ...shared, evidencePatch: { ...evidence, repairedAt: new Date().toISOString() },
         mediaRequestId: own.id, queryable });
@@ -93,7 +92,8 @@ export function createLibraryMediaRequestCreationService({
 
   async function createRequestFamily({ request: preparedRequest, targetUserIds: requestedTargetUserIds, ineligible = null, requestMetadata = null }) {
     let request = preparedRequest;
-    let targetUserIds = requestedTargetUserIds;    const normalizedSource = request.requestKind === 'external_url'
+    let targetUserIds = requestedTargetUserIds;
+    const normalizedSource = request.requestKind === 'external_url'
       && request.requestState === 'needs_fetch' && request.sourceUrl
       ? normalizeExternalMediaSource(request.sourceUrl)
       : null;
@@ -123,7 +123,8 @@ export function createLibraryMediaRequestCreationService({
         }
       }
       let linkedRequestId = request.linkedRequestId ?? null;
-      let evidence = request.evidence;      if (request.requestState !== 'already_exists' && request.requestKind !== 'external_url'
+      let evidence = request.evidence;
+      if (request.requestState !== 'already_exists' && request.requestKind !== 'external_url'
         && !(request.requestKind === 'release' && request.matchedMetadataReleaseId)) {
         const existing = await mediaRequestStore.findActiveDuplicateRequest({
           artistName: request.artistName,
@@ -132,7 +133,7 @@ export function createLibraryMediaRequestCreationService({
           queryable,
           releaseTitle: request.releaseTitle,
         });
-        if (existing) {
+        if (existing && await requestOverlapStore.canLink({ linkedRequestId: existing.id, queryable, targetUserIds })) {
           linkedRequestId = existing.id;
           evidence = {
             ...evidence,

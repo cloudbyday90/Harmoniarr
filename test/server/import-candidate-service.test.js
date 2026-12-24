@@ -915,6 +915,7 @@ test('createImportCandidateService rolls back a selection when its Music Queue s
   assert.deepEqual(musicQueueSelectionGuard.findActiveSelection.mock.calls[0].arguments, [{
     candidate: createStoredCandidate({ status: 'pending' }),
     client,
+    metadataReleaseId: null,
   }]);
   assert.equal(transitionImportCandidateStatusFn.mock.callCount(), 0);
   assert.deepEqual(client.query.mock.calls.map((call) => call.arguments[0]), ['BEGIN', 'SET TRANSACTION ISOLATION LEVEL READ COMMITTED', 'ROLLBACK']);

@@ -258,9 +258,14 @@ export function createLibraryDiscoveryRequestStore({
                   AND reservation.summary->>'triggerSource' = 'music_queue_fallback_rediscovery'
                   AND reservation.summary #>> '{musicQueueRecovery,metadataReleaseId}' = library_discovery_requests.metadata_release_id::text
                   AND reservation.summary #>> '{musicQueueRecovery,superseded}' IS DISTINCT FROM 'true'
-                  AND reservation.summary #>> '{musicQueueRecovery,retired}' IS DISTINCT FROM 'true')`}
+                  AND reservation.summary #>> '{musicQueueRecovery,retired}' IS DISTINCT FROM 'true')
+              AND NOT EXISTS (SELECT 1 FROM import_candidates active
+                WHERE active.status IN ('selected','downloading','import_pending')
+                  AND library_discovery_requests.metadata_release_id::text IN (active.normalized_payload #>> '{discoveryScope,metadataReleaseId}',
+                    active.normalized_payload #>> '{requestOwnership,metadataReleaseId}'))`}
             AND COALESCE(library_discovery_requests.next_search_after, $1::timestamptz) <= $1::timestamptz
           ORDER BY
+            COALESCE(library_discovery_requests.evidence->>'strategy' = 'media_request_intake_ready', FALSE) DESC,
             library_discovery_requests.next_search_after ASC NULLS FIRST,
             library_discovery_requests.release_date ASC NULLS LAST,
             library_discovery_requests.metadata_release_id ASC

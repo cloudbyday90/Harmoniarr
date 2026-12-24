@@ -15,7 +15,7 @@ export function describeMediaRequestOutcome(mediaRequest, currentUserId) {
   if (!title || !mediaRequest.artistName) return null;
   const music = `${title} by ${mediaRequest.artistName}`;
   if (mediaRequest.requestState === 'already_exists') return `${music} is already in the library.`;
-  if (mediaRequest.requestState === 'needs_review') return `${music} was saved but needs an admin to pick the right album.`;
+  if (mediaRequest.requestState === 'needs_review') return `${music} was saved, but it did not match an album. Search for it and pick the album to start the download.`;
   if (mediaRequest.alreadyRequested) {
     const person = mediaRequest.requestedForUser;
     const isOwn = !person?.username || person.id === currentUserId;

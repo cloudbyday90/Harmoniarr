@@ -509,7 +509,7 @@ test('useReleaseRequest explains a request that did not join the queue', async (
   for (const [overrides, expected] of [
     [{ alreadyRequested: true }, 'Test Album by Test Artist is already in your requests.'],
     [{ requestState: 'already_exists' }, 'Test Album by Test Artist is already in the library.'],
-    [{ requestState: 'needs_review' }, 'Test Album by Test Artist was saved but needs an admin to pick the right album.'],
+    [{ requestState: 'needs_review' }, 'Test Album by Test Artist was saved, but it did not match an album. Search for it and pick the album to start the download.'],
   ]) {
     const toast = createToastDouble(t);
     const { requestRelease } = useReleaseRequest({ submitRequest: async () => ({ mediaRequest: { ...saved, ...overrides } }), toast });

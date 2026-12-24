@@ -11,9 +11,14 @@ const wantsFullAlbum = `COALESCE(media_requests.evidence #>> '{operatorArtistRec
   AND (media_requests.evidence #> '{operatorArtistReconciliation,operatorTrackScope}') IS DISTINCT FROM 'null'::jsonb`;
 
 // Older requests were matched by similar text and can point at a different
-// release than the one that was asked for. Their own release ID exposes that.
-const isAttachedToItsAlbum = `COALESCE(media_requests.musicbrainz_release_id IS NULL AND metadata_releases.id IS NOT NULL
-  OR lower(media_requests.musicbrainz_release_id) = metadata_releases.musicbrainz_release_id::text, FALSE)`;
+// album than the one that was asked for. Their release ID exposes that, or
+// their title when they have no ID. Another edition of the album is fine.
+const isAttachedToItsAlbum = `COALESCE(CASE WHEN media_requests.musicbrainz_release_id IS NULL
+  THEN lower(trim(media_requests.release_title)) IN (lower(trim(metadata_releases.title)),
+    (SELECT lower(trim(album.title)) FROM metadata_release_groups AS album WHERE album.id = metadata_releases.metadata_release_group_id))
+  ELSE lower(media_requests.musicbrainz_release_id) = metadata_releases.musicbrainz_release_id::text
+    OR EXISTS (SELECT 1 FROM metadata_releases AS asked WHERE asked.metadata_release_group_id = metadata_releases.metadata_release_group_id
+      AND asked.musicbrainz_release_id::text = lower(media_requests.musicbrainz_release_id)) END, FALSE)`;
 
 function normalizeText(value) {
   return String(value ?? '').trim().toLowerCase();
@@ -83,18 +88,17 @@ export function createLibraryMediaRequestOverlapStore() {
         AND (
           (${isAttachedToItsAlbum} AND metadata_releases.metadata_release_group_id = $2::uuid)
           OR (NOT ${isAttachedToItsAlbum} AND lower(media_requests.musicbrainz_release_id) = ANY($3::text[]))
-          OR ((metadata_releases.id IS NULL OR $2::uuid IS NULL) AND media_requests.musicbrainz_release_id IS NULL
+          OR ((NOT ${isAttachedToItsAlbum} OR $2::uuid IS NULL) AND media_requests.musicbrainz_release_id IS NULL
             AND lower(trim(media_requests.artist_name)) = lower(trim($4))
             AND lower(trim(media_requests.release_title)) = lower(trim($5)))
         )
-      ORDER BY media_requests.created_at, media_requests.id
+      ORDER BY attached DESC, media_requests.request_state = 'needs_fetch' DESC, media_requests.created_at, media_requests.id
       FOR UPDATE OF media_requests
     `, [targetUserIds, metadataReleaseGroupId, musicbrainzReleaseIds, artistName, releaseTitle]);
     const byUser = new Map();
     for (const row of result.rows) {
       const request = { attached: row.attached, id: row.id, requestState: row.request_state, requestedForUserId: row.requested_for_user_id };
-      const current = byUser.get(request.requestedForUserId);
-      if (!current || (!current.attached && request.attached)) byUser.set(request.requestedForUserId, request);
+      if (!byUser.has(request.requestedForUserId)) byUser.set(request.requestedForUserId, request);
     }
     return [...byUser.values()];
   }
@@ -106,5 +110,13 @@ export function createLibraryMediaRequestOverlapStore() {
     [linkedRequestId, targetUserIds]);
   }
 
-  return { listOwnRequests, lockAlbum, releaseFinishedLinks, resolveEdition };
+  /** One person can hold only one request linked to another, for example when asking for several tracks. */
+  async function canLink({ linkedRequestId, queryable, targetUserIds }) {
+    await releaseFinishedLinks({ linkedRequestId, queryable, targetUserIds });
+    const result = await queryable.query(`SELECT 1 FROM media_requests
+      WHERE linked_request_id = $1 AND requested_for_user_id = ANY($2::uuid[]) LIMIT 1`, [linkedRequestId, targetUserIds]);
+    return result.rows.length === 0;
+  }
+
+  return { canLink, listOwnRequests, lockAlbum, releaseFinishedLinks, resolveEdition };
 }

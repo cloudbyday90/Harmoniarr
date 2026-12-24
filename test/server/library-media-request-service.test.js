@@ -113,7 +113,8 @@ test('asking again repairs an existing request only when it cannot move', async 
     [own('needs_review', false), inLibrary, true],
     [own('already_exists', true), {}, true],
     [own('already_exists', true), inLibrary, false],
-    [own('needs_fetch', true), inLibrary, false],
+    [own('needs_fetch', true), inLibrary, true],
+    [own('needs_fetch', true), {}, false],
   ]) {
     const fixture = createAlbumFixture({ edition, existing });
     await fixture.submit();

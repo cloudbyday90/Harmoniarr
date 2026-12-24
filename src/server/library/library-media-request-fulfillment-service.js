@@ -66,6 +66,10 @@ function appliesToRequest(candidate, request) {
   return !Number.isFinite(askedAt) || candidateTimestampValue(candidate) >= askedAt;
 }
 
+function candidateReleaseIds(candidate) {
+  return [candidate.normalizedPayload?.requestOwnership?.metadataReleaseId, candidate.normalizedPayload?.discoveryScope?.metadataReleaseId].filter(Boolean);
+}
+
 function mapCandidateFulfillmentStatus(candidate) {
   switch (candidate?.status) {
     case 'applied':
@@ -367,10 +371,11 @@ export function createLibraryMediaRequestFulfillmentService({
       const sharedReleaseId = resolveSharedMetadataReleaseId(request);
       if (sharedReleaseId) {
         const knownIds = new Set(candidates.map((candidate) => candidate.id));
-        candidates = [...candidates, ...sharedCandidates.filter((candidate) => !knownIds.has(candidate.id)
-          && [candidate.normalizedPayload?.requestOwnership?.metadataReleaseId, candidate.normalizedPayload?.discoveryScope?.metadataReleaseId]
-            .includes(sharedReleaseId)
-          && appliesToRequest(candidate, request))];
+        // A repaired request may still name downloads of the album it was wrongly attached to.
+        candidates = [
+          ...candidates.filter((candidate) => candidateReleaseIds(candidate).length === 0 || candidateReleaseIds(candidate).includes(sharedReleaseId)),
+          ...sharedCandidates.filter((candidate) => !knownIds.has(candidate.id) && candidateReleaseIds(candidate).includes(sharedReleaseId)),
+        ].filter((candidate) => appliesToRequest(candidate, request));
       }
 
       const preparationStatus = candidates.length === 0 && request?.requestState === 'needs_fetch'
