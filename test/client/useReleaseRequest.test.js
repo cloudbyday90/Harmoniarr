@@ -503,3 +503,18 @@ test('invalid recipient cannot silently become a self request', async (t) => {
   }
   assert.equal(submitRequest.mock.callCount(), 0);
 });
+
+test('useReleaseRequest explains a request that did not join the queue', async (t) => {
+  const saved = { id: 'req-1', artistName: 'Test Artist', releaseTitle: 'Test Album', requestState: 'needs_fetch' };
+  for (const [overrides, expected] of [
+    [{ alreadyRequested: true }, 'Test Album by Test Artist is already in your requests.'],
+    [{ requestState: 'already_exists' }, 'Test Album by Test Artist is already in the library.'],
+    [{ requestState: 'needs_review' }, 'Test Album by Test Artist was saved but needs an admin to pick the right album.'],
+  ]) {
+    const toast = createToastDouble(t);
+    const { requestRelease } = useReleaseRequest({ submitRequest: async () => ({ mediaRequest: { ...saved, ...overrides } }), toast });
+    assert.deepEqual(await requestRelease(makeRelease()), { ok: true });
+    assert.deepEqual(toast.info.mock.calls.map((call) => call.arguments), [[expected]]);
+    assert.equal(toast.success.mock.callCount(), 0);
+  }
+});

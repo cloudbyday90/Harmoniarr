@@ -546,3 +546,18 @@ test('getCancelToastMessage returns singular child message for 1', () => {
 test('getCancelToastMessage returns plural child message for 3', () => {
   assert.equal(getCancelToastMessage(3), 'Request cancelled. 3 child requests also cancelled.');
 });
+
+test('buildMediaRequestSuccessMessage explains repeated, owned and unmatched requests', () => {
+  const request = { artistName: 'Joni Mitchell', releaseTitle: 'Blue', requestState: 'needs_fetch', requestedForUser: { id: 'u1', username: 'alice' } };
+  for (const [overrides, expected] of [
+    [{ alreadyRequested: true }, 'Blue by Joni Mitchell is already in your requests.'],
+    [{ alreadyRequested: true, requestedForUser: { id: 'u2', username: 'bob' } }, "Blue by Joni Mitchell is already in bob's requests."],
+    [{ requestState: 'already_exists' }, 'Blue by Joni Mitchell is already in the library.'],
+    [{ requestState: 'already_exists', alreadyRequested: true }, 'Blue by Joni Mitchell is already in the library.'],
+    [{ requestState: 'needs_review' }, 'Blue by Joni Mitchell was saved but needs an admin to pick the right album.'],
+    [{ requestState: 'needs_review', trackTitle: 'Carey' }, 'Carey by Joni Mitchell was saved but needs an admin to pick the right album.'],
+    [{}, 'Music request submitted and added to your request profile.'],
+  ]) {
+    assert.equal(buildMediaRequestSuccessMessage({ ...request, ...overrides }, 'u1'), expected);
+  }
+});

@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { describeMediaRequestOutcome } from './media-request-outcome.js';
 import { formatUserRole } from './settings-users-presentation.js';
 
 /**
@@ -201,6 +202,11 @@ export function buildMediaRequestPayload({ form, isAdmin }) {
 export function buildMediaRequestSuccessMessage(mediaRequest, currentUserId) {
   if (mediaRequest.fanOutMessage) {
     return mediaRequest.fanOutMessage;
+  }
+
+  const outcome = describeMediaRequestOutcome(mediaRequest, currentUserId);
+  if (outcome) {
+    return outcome;
   }
 
   const targetUser = mediaRequest.requestedForUser;

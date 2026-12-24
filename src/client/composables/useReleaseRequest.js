@@ -19,6 +19,7 @@
 import { computed, ref } from 'vue';
 import { getErrorMessage } from '../lib/error-utils.js';
 import { createMediaRequest } from '../lib/library-api.js';
+import { describeMediaRequestOutcome } from '../lib/media-request-outcome.js';
 import { canRequestRelease, normalizeReleaseForRequest } from '../lib/release-normalization.js';
 import { getReleaseRequestIdentity, getSelfRequestedReleaseKeys } from '../lib/release-request-identity.js';
 import { sessionStore } from '../state/session.js';
@@ -79,7 +80,10 @@ export function useReleaseRequest({
       requested.value.set(entry.key, entry);
       if (showToasts && getCurrentUserId() === entry.actorUserId) {
         const linked = result?.mediaRequest?.linked ?? result?.linked ?? false;
-        if (linked) {
+        const outcome = describeMediaRequestOutcome(result?.mediaRequest, entry.actorUserId);
+        if (outcome) {
+          toast.info(outcome);
+        } else if (linked) {
           toast.info(`Someone already requested ${payload.releaseTitle} by ${payload.artistName} — the selected recipient has been added to the queue.`);
         } else {
           toast.success(`Requested ${payload.releaseTitle} by ${payload.artistName}.`);
