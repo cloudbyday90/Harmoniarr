@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createOperatorArtistDesiredStateService } from '../../src/server/metadata/operator-artist-desired-state-service.js';
 import { createOperatorArtistReconciliationExecutionService } from '../../src/server/metadata/operator-artist-reconciliation-execution-service.js';
 import { createReconciliationPublicationFixture } from '../../testing/operator-reconciliation-publication-fixtures.js';
 
@@ -120,6 +121,9 @@ test('executeOperatorArtistReconciliation loads the saved snapshot and summarize
       { isDesired: false, metadataReleaseGroupId: 'rg-partial' },
       { isDesired: true, metadataReleaseGroupId: 'rg-partial' },
     ]),
+    operatorArtistDesiredStateService: createOperatorArtistDesiredStateService({
+      getNow: () => new Date('2026-05-25T13:00:00.000Z'),
+    }),
     operatorArtistReconciliationRequestService: {
       materializeDesiredReleaseRequests: async ({ desiredReleases }) => ({
         createdRequestCount: 1,
