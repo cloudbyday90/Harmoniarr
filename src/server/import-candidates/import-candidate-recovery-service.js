@@ -27,6 +27,7 @@ import {
 } from './import-candidate-add-blocker.js';
 import { TERMINAL_MATCH_OUTCOME_CODES } from './import-candidate-terminal-recovery-policy.js';
 import { hasPersistedMusicQueueOwnership } from './import-candidate-music-queue-auto-safe-add-policy.js';
+import { AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE } from './import-candidate-auto-download-run-service.js';
 import { canRetainRecoveryQualityContext, requiresRecoveryQualityContextGuard } from './import-candidate-recovery-quality-policy.js';
 
 export const MAX_CANDIDATE_DOWNLOAD_ATTEMPTS = 3;
@@ -203,6 +204,9 @@ export function createImportCandidateRecoveryService({
           triggeredByFailedCandidateId,
         },
         requestedCandidateCount: 1,
+        selectedCandidateId: nextCandidate.id,
+        sourceSearchId: nextCandidate.sourceSearchId ?? null,
+        triggerSource: AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE,
       },
       triggeredByUserId: null,
     });

@@ -19,6 +19,7 @@
 import { isUnconfirmedExecutionItem } from './import-candidate-execution-handoff-state.js';
 import { mergeExecutionObservationRuns } from './import-execution-observation-policy.js';
 import { hasPersistedMusicQueueOwnership } from './import-candidate-music-queue-auto-safe-add-policy.js';
+import { AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE } from './import-candidate-auto-download-run-service.js';
 import { matchesAcceptedRecoveryProvenance } from './music-queue-recovery-policy.js';
 import {
   buildPersistedExecutionMissingTransferState,
@@ -152,6 +153,7 @@ export function createImportCandidateExecutionReconciliationService({
   handleImportCandidateRejectedTransfer = async () => ({ recovered: false }),
   onDownloadCompletedFn = null,
   recordActivityEventFn = null,
+  reopenImportCandidate = async () => null,
   startSafeApplyRunAfterDownloadCompleted = null,
   updateImportExecutionRunItem = async () => null,
 } = {}) {
@@ -180,7 +182,12 @@ export function createImportCandidateExecutionReconciliationService({
       const epoch = item.planningSnapshot?.execution?.handoff?.preProviderEpoch;
       if (epoch?.phase === 'preparing') {
         const closure = await closeAbandonedPreparation({ operationRunId: run.id, importCandidateId, expectedEpoch: epoch });
-        if (closure.closed === true) { preparationsClosed += 1; continue; }
+        if (closure.closed === true) {
+          preparationsClosed += 1;
+          // Nothing was sent, so an automatic choice goes back for the next search.
+          if (run.triggerSource === AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE) await reopenImportCandidate({ importCandidateId, reason: 'The download was interrupted before it started' });
+          continue;
+        }
       }
       if (isUnconfirmedExecutionItem(item, run)) {
         if (typeof confirmDownloadHandoff !== 'function') throw new TypeError('The download confirmation owner is required');

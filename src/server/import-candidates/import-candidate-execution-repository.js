@@ -127,22 +127,32 @@ export async function findUnconfirmedImportExecutionHandoff(queryable) {
 /**
  * Finds the oldest automatic choice whose download was never started, for
  * example because another download was just being handed over. Choices made by
- * hand wait for that person, and a request nobody wants any more is left alone.
+ * hand wait for that person. Albums that arrived another way or that nobody
+ * wants any more are left alone. A new choice is still being started by its
+ * own search, so it only counts as waiting after a moment.
  */
 export async function findWaitingAutomaticDownload(queryable) {
   const result = await (queryable ?? getPool()).query(`SELECT candidates.id, candidates.source_search_id
     FROM import_candidates AS candidates
     JOIN LATERAL (SELECT reason, occurred_at FROM import_candidate_events AS events
       WHERE events.import_candidate_id = candidates.id AND events.new_status = 'selected'
-      ORDER BY events.occurred_at DESC LIMIT 1) AS choice ON choice.reason = $1
+      ORDER BY events.occurred_at DESC LIMIT 1) AS choice ON choice.reason = $1 AND choice.occurred_at < NOW() - INTERVAL '30 seconds'
+    CROSS JOIN LATERAL (SELECT COALESCE(candidates.normalized_payload #>> '{discoveryScope,metadataReleaseId}',
+      candidates.normalized_payload #>> '{requestOwnership,metadataReleaseId}') AS release_id) AS album
     WHERE candidates.status = 'selected'
       AND NOT EXISTS (SELECT 1 FROM import_execution_run_items AS items WHERE items.import_candidate_id = candidates.id)
       AND NOT EXISTS (SELECT 1 FROM operation_runs AS runs WHERE runs.operation_type = 'import_candidate_execution_planning'
         AND runs.summary->>'selectedCandidateId' = candidates.id::text)
-      AND (candidates.normalized_payload #>> '{requestOwnership,sourceMediaRequestId}' IS NULL
+      AND NOT EXISTS (SELECT 1 FROM import_candidates AS others WHERE others.id <> candidates.id
+        AND (others.status IN ('downloading', 'import_pending') OR (others.status = 'applied' AND others.updated_at >= choice.occurred_at))
+        AND album.release_id IN (others.normalized_payload #>> '{discoveryScope,metadataReleaseId}', others.normalized_payload #>> '{requestOwnership,metadataReleaseId}'))
+      AND NOT EXISTS (SELECT 1 FROM library_release_reconciliations AS owned
+        WHERE owned.metadata_release_id::text = album.release_id AND owned.reconciliation_status IN ('complete', 'duplicate'))
+      AND (EXISTS (SELECT 1 FROM library_wanted_releases AS wanted WHERE wanted.metadata_release_id::text = album.release_id)
         OR EXISTS (SELECT 1 FROM media_requests AS requests WHERE requests.request_state = 'needs_fetch'
-          AND (requests.id::text = candidates.normalized_payload #>> '{requestOwnership,sourceMediaRequestId}'
-            OR requests.matched_metadata_release_id::text = candidates.normalized_payload #>> '{discoveryScope,metadataReleaseId}')))
+          AND CASE WHEN album.release_id IS NULL
+            THEN requests.id::text = candidates.normalized_payload #>> '{requestOwnership,sourceMediaRequestId}'
+            ELSE requests.matched_metadata_release_id::text = album.release_id END))
     ORDER BY choice.occurred_at, candidates.id
     LIMIT 1`, [DEFAULT_AUTO_SELECTION_REASON]);
   const row = result.rows[0];

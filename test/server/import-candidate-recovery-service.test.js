@@ -141,6 +141,8 @@ test('import candidate recovery promotes the next scoped candidate and records a
   assert.equal(createRecoveryExecutionRun.mock.callCount(), 1);
   assert.equal(createRecoveryExecutionRun.mock.calls[0].arguments[0].requestedCandidateCount, 1);
   assert.equal(createRecoveryExecutionRun.mock.calls[0].arguments[0].summary.recoveryCascade.nextCandidateId, 'next-candidate');
+  assert.equal(createRecoveryExecutionRun.mock.calls[0].arguments[0].summary.selectedCandidateId, 'next-candidate', 'other selected matches must not start');
+  assert.equal(createRecoveryExecutionRun.mock.calls[0].arguments[0].summary.triggerSource, 'auto_selection');
   assert.deepEqual(result, {
     attemptedCandidateId: 'next-candidate',
     failedAttemptCount: 1,

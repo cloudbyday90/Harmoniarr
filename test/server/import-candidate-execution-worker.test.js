@@ -264,3 +264,23 @@ for (const kind of ['expired', 'replaced']) {
     assert.equal(harness.items.get('candidate-1').planningSnapshot.execution.handoff.state, 'not_dispatched');
   });
 }
+
+test('an automatic choice that stops before anything is sent is given back for the next search', async (t) => {
+  const unavailable = async () => { throw new Error('Downloader unavailable'); };
+  for (const [label, overrides, triggerSource, tracked, released] of [
+    ['a blocked match', { executionStatus: { code: 'blocked', message: 'Configure the folder mapping.' } }, 'auto_selection', true, 1],
+    ['a match without unlocked files', { files: [] }, 'auto_selection', true, 1],
+    ['a downloader that stopped answering', {}, 'auto_selection', true, 1],
+    ['a match picked by hand', {}, 'manual', true, 0],
+    ['a stop that could not be proven', {}, 'auto_selection', false, 0],
+  ]) {
+    const reopenImportCandidate = t.mock.fn(async () => { throw new Error('Someone changed it first'); });
+    const harness = createExecutionWorkerHarness(t, { candidates: [executionCandidate(overrides)], workerOverrides: {
+      beginPreparation: async () => ({ tracked: true, allowPreparation: true, epochId: 'epoch-1' }),
+      markDispatchPossible: async () => {}, prepareDownloadDispatch: unavailable, refusePreparation: async () => tracked, reopenImportCandidate } });
+    await harness.run({ requestedCandidateCount: 1, selectedCandidateId: 'candidate-1', triggerSource });
+    assert.equal(harness.enqueueDownloads.mock.callCount(), 0, label);
+    assert.equal(reopenImportCandidate.mock.callCount(), released, label);
+    if (released) assert.equal(reopenImportCandidate.mock.calls[0].arguments[0].importCandidateId, 'candidate-1');
+  }
+});

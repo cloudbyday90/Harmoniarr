@@ -22,7 +22,7 @@ export function evaluateAbandonedPreparation({ context, operationRunId, importCa
   if (!run || run.id !== operationRunId || run.operationType !== 'import_candidate_execution_planning'
     || !hasPreProviderProtocol(run) || run.summary.executionMode !== 'download_enqueue'
     || run.summary.selectedCandidateId !== importCandidateId || run.summary.requestedCandidateCount !== 1
-    || !['manual', 'missing_music_manual'].includes(run.summary.triggerSource)
+    || !['manual', 'missing_music_manual', 'auto_selection'].includes(run.summary.triggerSource)
     || ['downloadOriginSupersession', 'downloadPreparationClosure', 'musicQueueRecovery', 'recoveryCascade',
       'externalRequestReleaseIntentId', 'sourceExternalRequestReleaseIntentId'].some((key) => Object.hasOwn(run.summary, key))
     || !epoch || epoch.phase !== 'preparing' || !isDeepStrictEqual(epoch, expectedEpoch)

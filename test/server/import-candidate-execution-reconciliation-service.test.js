@@ -573,3 +573,14 @@ test('a failed download check does not stop the next one', async () => {
   fail = false;
   assert.equal((await service.reconcileImportCandidateExecutionState()).summary.transitioned, 0);
 });
+
+test('an automatic start that was interrupted before sending is closed and given back for the next search', async (t) => {
+  for (const [triggerSource, released] of [['auto_selection', 1], ['manual', 0]]) {
+    const reopenImportCandidate = t.mock.fn(async () => ({}));
+    const service = createImportCandidateExecutionReconciliationService({ closeAbandonedPreparation: async () => ({ closed: true }), reopenImportCandidate });
+    const result = await service.reconcileImportCandidateExecutionState({ executionSummary: { currentRun: { id: 'run-1', triggerSource, items: [{
+      importCandidateId: 'candidate-1', planningSnapshot: { execution: { handoff: { preProviderEpoch: { phase: 'preparing' } } } } }] } } });
+    assert.equal(result.summary.preparationsClosed, 1);
+    assert.equal(reopenImportCandidate.mock.callCount(), released);
+  }
+});

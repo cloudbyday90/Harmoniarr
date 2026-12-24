@@ -122,11 +122,14 @@ test('reserved recovery/external scope and prior fences refuse even with explici
       assert.equal(evaluateAbandonedPreparation(f).eligible, false, field);
     }
   }
-  for (const triggerSource of [null, 'auto_selection', 'music_queue_fallback_recovery', 'music_queue_manual_add']) {
+  for (const triggerSource of [null, 'music_queue_fallback_recovery', 'music_queue_manual_add']) {
     const f = fixture();
     f.context.run.summary.triggerSource = triggerSource;
     assert.equal(evaluateAbandonedPreparation(f).eligible, false);
   }
+  const automatic = fixture();
+  automatic.context.run.summary.triggerSource = 'auto_selection';
+  assert.equal(evaluateAbandonedPreparation(automatic).eligible, true);
 });
 
 test('the observed epoch must equal its locked identity, lease, source and manifest', () => {
