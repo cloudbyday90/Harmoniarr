@@ -16,7 +16,7 @@ import { withWorkerTaskCleanup } from '../../src/server/worker-task-cleanup.js';
 export async function prepareBoundaryArtworkInputs({ root, signal, caseId }) {
   if (typeof root !== 'string' || !isAbsolute(root)) throw new TypeError('Use an absolute fresh fixture directory');
   signal?.throwIfAborted(); const selected = caseId === undefined ? boundaryArtworkCases : [selectBoundaryArtworkCase(caseId)];
-  assert.equal(sharp.versions.sharp, '0.35.5'); assert.equal(sharp.versions.vips, '8.18.7');
+  assert.equal(sharp.versions.sharp, '0.35.6'); assert.equal(sharp.versions.vips, '8.18.8');
   await mkdir(root, { mode: 0o700 });
   const cache = sharp.cache(); const concurrency = sharp.concurrency(); sharp.cache(false); sharp.concurrency(1);
   const inputs = await withWorkerTaskCleanup(async () => {

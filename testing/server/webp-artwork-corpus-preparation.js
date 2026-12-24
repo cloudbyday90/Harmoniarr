@@ -15,7 +15,7 @@ import { withWorkerTaskCleanup } from '../../src/server/worker-task-cleanup.js';
 /** Offline preparation only: original downloads are separately pinned and read-only. */
 export async function prepareWebpArtworkCorpus({ root, sourcesRoot, signal }) {
   if (![root, sourcesRoot].every(path => typeof path === 'string' && isAbsolute(path))) throw new TypeError('Use absolute fresh output and source directories');
-  signal?.throwIfAborted(); assert.equal(sharp.versions.sharp, '0.35.5'); assert.equal(sharp.versions.vips, '8.18.7');
+  signal?.throwIfAborted(); assert.equal(sharp.versions.sharp, '0.35.6'); assert.equal(sharp.versions.vips, '8.18.8');
   await mkdir(root, { mode: 0o700 }); const cache = sharp.cache(); const concurrency = sharp.concurrency();
   sharp.cache(false); sharp.concurrency(1);
   return withWorkerTaskCleanup(async () => {
