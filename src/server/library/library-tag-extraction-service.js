@@ -51,13 +51,21 @@ function sanitizeTagValue(value) {
 
 function normalizeMusicBrainzTags(common) {
   return {
-    artistId: common.musicbrainz_artistid ?? null,
-    albumArtistId: common.musicbrainz_albumartistid ?? null,
-    releaseGroupId: common.musicbrainz_releasegroupid ?? null,
-    releaseId: common.musicbrainz_albumid ?? null,
-    trackId: common.musicbrainz_trackid ?? null,
-    recordingId: common.musicbrainz_recordingid ?? null,
+    artistId: common.mbArtistId ?? null,
+    albumArtistId: common.mbAlbumArtistId ?? null,
+    releaseGroupId: common.mbReleaseGroupId ?? null,
+    releaseId: common.mbReleaseId ?? null,
+    trackId: common.mbReleaseTrackId ?? null,
+    recordingId: common.mbRecordingId ?? null,
   };
+}
+
+function getTagArtists(common) {
+  // The parser lists individual artists only when a file stores more than one.
+  if (Array.isArray(common.artists)) {
+    return common.artists;
+  }
+  return common.artist ? [common.artist] : [];
 }
 
 function buildNormalizedTags(metadata) {
@@ -65,19 +73,19 @@ function buildNormalizedTags(metadata) {
 
   return {
     album: common.album ?? null,
-    albumArtist: common.albumartist ?? null,
+    albumArtist: common.albumArtist ?? null,
     artist: common.artist ?? null,
-    artists: Array.isArray(common.artists) ? common.artists : [],
+    artists: getTagArtists(common),
     disk: {
-      number: common.disk?.no ?? null,
-      of: common.disk?.of ?? null,
+      number: common.discNumber ?? null,
+      of: common.discTotal ?? null,
     },
-    genre: Array.isArray(common.genre) ? common.genre : [],
+    genre: Array.isArray(common.genres) ? common.genres : [],
     musicBrainz: normalizeMusicBrainzTags(common),
     title: common.title ?? null,
     track: {
-      number: common.track?.no ?? null,
-      of: common.track?.of ?? null,
+      number: common.trackNumber ?? null,
+      of: common.trackTotal ?? null,
     },
     year: common.year ?? null,
   };

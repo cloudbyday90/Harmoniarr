@@ -76,13 +76,13 @@ test('extractLibraryFileTags parses observed files sequentially and persists nor
   const extractMetadata = t.mock.fn(async (filePath) => ({
     common: {
       album: 'Amber',
-      albumartist: 'Autechre',
+      albumArtist: 'Autechre',
       artist: 'Autechre',
       artists: ['Autechre'],
-      disk: { no: 1, of: 1 },
+      discNumber: 1, discTotal: 1,
       picture: [{ format: 'image/jpeg' }],
       title: filePath.includes('track-01') ? 'Foil' : 'Montreal',
-      track: { no: filePath.includes('track-01') ? 1 : 2, of: 11 },
+      trackNumber: filePath.includes('track-01') ? 1 : 2, trackTotal: 11,
       year: 1994,
     },
     format: {
@@ -105,13 +105,13 @@ test('extractLibraryFileTags parses observed files sequentially and persists nor
     const metadata = {
       common: {
         album: 'Amber',
-        albumartist: 'Autechre',
+        albumArtist: 'Autechre',
         artist: 'Autechre',
         artists: ['Autechre'],
-        disk: { no: 1, of: 1 },
+        discNumber: 1, discTotal: 1,
         picture: [{ format: 'image/jpeg' }],
         title: filePath.includes('track-01') ? 'Foil' : 'Montreal',
-        track: { no: filePath.includes('track-01') ? 1 : 2, of: 11 },
+        trackNumber: filePath.includes('track-01') ? 1 : 2, trackTotal: 11,
         year: 1994,
       },
       format: {

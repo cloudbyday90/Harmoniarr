@@ -19,8 +19,8 @@ import { createOperationRunLeaseFixture } from '../../testing/operation-run-leas
 await requireDeploymentMemoryProfile();
 test('updated metadata parser preserves production tag projections and classifies unsupported bytes', { timeout: 60_000 }, async t => {
   t.after(closePool);
-  assert.equal(JSON.parse(await readFile('/app/node_modules/music-metadata/package.json')).version, '12.3.2');
-  assert.equal(JSON.parse(await readFile('/app/node_modules/strtok3/package.json')).version, '10.6.2');
+  assert.equal(JSON.parse(await readFile('/app/node_modules/music-metadata/package.json')).version, '13.0.5');
+  assert.equal(JSON.parse(await readFile('/app/node_modules/strtok3/package.json')).version, '10.8.0');
   const root = await mkdtemp('/tmp/metadata-parser-');
   const libraryRoot = join(root, 'library'); await mkdir(libraryRoot);
   const command = createMediaCommandService({ allowedBinaries: ['ffmpeg'] });
@@ -78,7 +78,7 @@ test('updated metadata parser preserves production tag projections and classifie
     const result = await extract(unsupported);
     assert.equal(projections.at(-1).payload.status, 'failed'); assert.equal(result.files[0].tagPayload, null);
     assert.equal(await readFile(unsupported, 'utf8'), 'not an audio container');
-    t.diagnostic(JSON.stringify({ parserVersion: '12.3.2', tokenizerVersion: '10.6.2', measurements, unsupportedBytesFailed: true, headerOnlyFlacHasNoAudioFacts: true,
+    t.diagnostic(JSON.stringify({ parserVersion: '13.0.5', tokenizerVersion: '10.8.0', measurements, unsupportedBytesFailed: true, headerOnlyFlacHasNoAudioFacts: true,
       parsedEmbeddedCoverSelected: true, embeddedBytesPreserved: true, artworkIngestionAndAssignmentControlled: true,
       productionParserAndProjection: true, snapshotWriterIsControlled: true, noDatabasePersistenceClaim: true }));
   } finally { await rm(root, { recursive: true, force: true }); }
