@@ -18,6 +18,7 @@
 
 import { createImportCandidateRunItemRepository } from './import-candidate-run-item-repository.js';
 import { getPool } from '../database.js';
+import { DEFAULT_AUTO_SELECTION_REASON } from './import-candidate-auto-selection-service.js';
 import { isUnresolvedPreProviderPreparation } from './import-execution-pre-provider-policy.js';
 import { writableExecutionRunSql } from './import-execution-origin-sql.js';
 
@@ -121,6 +122,31 @@ export async function findUnconfirmedImportExecutionHandoff(queryable) {
     operationRunId: row.operation_run_id,
     updatedAt: row.updated_at?.toISOString?.() ?? row.updated_at ?? null,
   } : null;
+}
+
+/**
+ * Finds the oldest automatic choice whose download was never started, for
+ * example because another download was just being handed over. Choices made by
+ * hand wait for that person, and a request nobody wants any more is left alone.
+ */
+export async function findWaitingAutomaticDownload(queryable) {
+  const result = await (queryable ?? getPool()).query(`SELECT candidates.id, candidates.source_search_id
+    FROM import_candidates AS candidates
+    JOIN LATERAL (SELECT reason, occurred_at FROM import_candidate_events AS events
+      WHERE events.import_candidate_id = candidates.id AND events.new_status = 'selected'
+      ORDER BY events.occurred_at DESC LIMIT 1) AS choice ON choice.reason = $1
+    WHERE candidates.status = 'selected'
+      AND NOT EXISTS (SELECT 1 FROM import_execution_run_items AS items WHERE items.import_candidate_id = candidates.id)
+      AND NOT EXISTS (SELECT 1 FROM operation_runs AS runs WHERE runs.operation_type = 'import_candidate_execution_planning'
+        AND runs.summary->>'selectedCandidateId' = candidates.id::text)
+      AND (candidates.normalized_payload #>> '{requestOwnership,sourceMediaRequestId}' IS NULL
+        OR EXISTS (SELECT 1 FROM media_requests AS requests WHERE requests.request_state = 'needs_fetch'
+          AND (requests.id::text = candidates.normalized_payload #>> '{requestOwnership,sourceMediaRequestId}'
+            OR requests.matched_metadata_release_id::text = candidates.normalized_payload #>> '{discoveryScope,metadataReleaseId}')))
+    ORDER BY choice.occurred_at, candidates.id
+    LIMIT 1`, [DEFAULT_AUTO_SELECTION_REASON]);
+  const row = result.rows[0];
+  return row ? { importCandidateId: row.id, sourceSearchId: row.source_search_id } : null;
 }
 
 export async function upsertImportExecutionRunItem({

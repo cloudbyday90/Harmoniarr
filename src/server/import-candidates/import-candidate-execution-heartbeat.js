@@ -54,6 +54,7 @@ export function createImportCandidateExecutionHeartbeat({
   onError = () => {},
   reconcileImportCandidateExecutionState = async () => ({ summary: { transitioned: 0 } }),
   setIntervalFn = setInterval,
+  startNextWaitingDownload = async () => null,
 } = {}) {
   async function runTick() {
     const occurredAt = getNow().toISOString();
@@ -79,6 +80,12 @@ export function createImportCandidateExecutionHeartbeat({
           reason: 'paused',
           skipped: true,
         };
+      }
+
+      try {
+        await startNextWaitingDownload();
+      } catch (error) {
+        onError(error);
       }
 
       const executionSummary = await buildImportCandidateExecutionSummary();

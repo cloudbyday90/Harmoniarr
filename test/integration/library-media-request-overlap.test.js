@@ -11,6 +11,9 @@ import { randomUUID } from 'node:crypto';
 import { after, before, suite, test } from 'node:test';
 import { createApp } from '../../src/server/app.js';
 import { createApiError } from '../../src/server/auth.js';
+import { DEFAULT_AUTO_SELECTION_REASON } from '../../src/server/import-candidates/import-candidate-auto-selection-service.js';
+import { findWaitingAutomaticDownload, initializeImportExecutionRunItems } from '../../src/server/import-candidates/import-candidate-execution-repository.js';
+import { createImportCandidateExecutionRunStore } from '../../src/server/import-candidates/import-candidate-execution-run-store.js';
 import { createImportCandidateService } from '../../src/server/import-candidates/import-candidate-service.js';
 import { createLibraryDiscoveryRequestService } from '../../src/server/library/library-discovery-request-service.js';
 import { createLibraryDiscoveryRequestStore } from '../../src/server/library/library-discovery-request-store.js';
@@ -430,5 +433,55 @@ suite('integration one download per requested album', () => {
     assert.deepEqual(await claimOrder(), [kindOfBlue, undefined]);
     await pool.query("UPDATE import_candidates SET status = 'failed' WHERE id = $1", [active.id]);
     assert.deepEqual(await claimOrder(), [blue, kindOfBlue]);
+  });
+
+  scenario('albums downloading at the same time are all followed until they finish', async ({ pool }) => {
+    const runs = createImportCandidateExecutionRunStore({ getPoolFn: () => pool });
+    const seed = (key) => seedImportCandidateFixture({ queryable: pool, candidateOverrides: { status: 'selected', sourceResponseKey: key, sourceSearchId: key } });
+    const [first, finished, newest] = [await seed('first'), await seed('finished'), await seed('newest')];
+    const startRun = async (...candidates) => {
+      const run = await runs.createOperationRun({ requestedCandidateCount: candidates.length, status: 'completed' });
+      await initializeImportExecutionRunItems(run.id, candidates.map((candidate, index) => ({ importCandidateId: candidate.id,
+        itemStatus: 'queued', planningSnapshot: {}, position: index + 1, statusMessage: 'Queued' })), pool);
+      return run.id;
+    };
+    const olderRunId = await startRun(first, finished);
+    const newestRunId = await startRun(newest);
+    await pool.query("UPDATE import_candidates SET status = CASE WHEN id = $1 THEN 'applied' ELSE 'downloading' END", [finished.id]);
+    assert.deepEqual(await runs.listRestoredExecutionRuns({ excludeRunId: newestRunId }),
+      { runIds: [olderRunId], candidateIdsByRun: { [olderRunId]: [first.id] } });
+    await pool.query("UPDATE import_candidates SET status = 'applied' WHERE id = $1", [first.id]);
+    assert.deepEqual((await runs.listRestoredExecutionRuns({ excludeRunId: newestRunId })).runIds, []);
+  });
+
+  scenario('an automatic choice that could not start yet waits its turn, unless nobody wants it any more', async ({ createPerson, pool }) => {
+    const ana = await createPerson('ana');
+    const blue = await submit(ana.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
+    const requestId = blue.payload.mediaRequest.id;
+    const [{ matched_metadata_release_id: metadataReleaseId }] = await requestRows(pool);
+    const choose = async (key, { reason = DEFAULT_AUTO_SELECTION_REASON, payload = {} } = {}) => {
+      const candidate = await seedImportCandidateFixture({ queryable: pool, candidateOverrides: { status: 'selected',
+        sourceResponseKey: key, sourceSearchId: key, normalizedPayload: payload } });
+      await pool.query(`INSERT INTO import_candidate_events (import_candidate_id, event_type, previous_status, new_status, reason, occurred_at)
+        VALUES ($1, 'import_candidate_selected', 'pending', 'selected', $2, clock_timestamp())`, [candidate.id, reason]);
+      return candidate.id;
+    };
+    const waiting = async () => findWaitingAutomaticDownload(pool);
+    await choose('picked-by-admin', { reason: 'Picked by hand' });
+    assert.equal(await waiting(), null);
+
+    const requested = await choose('requested', { payload: { discoveryScope: { metadataReleaseId }, requestOwnership: { sourceMediaRequestId: requestId } } });
+    const later = await choose('later');
+    assert.deepEqual(await waiting(), { importCandidateId: requested, sourceSearchId: 'requested' });
+
+    await pool.query("UPDATE media_requests SET request_state = 'cancelled' WHERE id = $1", [requestId]);
+    assert.deepEqual(await waiting(), { importCandidateId: later, sourceSearchId: 'later' });
+    const ben = await createPerson('ben');
+    await submit(ben.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
+    assert.equal((await waiting()).importCandidateId, requested);
+
+    const runs = createImportCandidateExecutionRunStore({ getPoolFn: () => pool });
+    await runs.createOperationRun({ requestedCandidateCount: 1, status: 'pending', summary: { executionMode: 'download_enqueue', selectedCandidateId: requested } });
+    assert.equal((await waiting()).importCandidateId, later);
   });
 });

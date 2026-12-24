@@ -255,3 +255,23 @@ test('older unresolved or unavailable transfer observations remain actionable wi
   const observing = { executionMode: 'download_enqueue', items: [{ itemStatus: 'queued', transferObservationPending: true }] };
   assert.equal(shouldRunImportCandidateExecutionHeartbeat({ executionSummary: { currentRun: observing } }), true);
 });
+
+test('every download check also starts a waiting download, and a failed start does not stop the check', async (t) => {
+  const onError = t.mock.fn();
+  const start = t.mock.fn(async () => { throw new Error('start failed'); });
+  const reconcile = t.mock.fn(async () => ({ summary: { transitioned: 1 } }));
+  const heartbeat = createImportCandidateExecutionHeartbeat({
+    buildImportCandidateExecutionSummary: async () => ({ currentRun: { executionMode: 'download_enqueue', items: [{ liveTransferSummary: { status: 'completed' } }] } }),
+    onError, reconcileImportCandidateExecutionState: reconcile, startNextWaitingDownload: start });
+  assert.deepEqual(await heartbeat.tick(), { skipped: false, transitioned: 1 });
+  assert.equal(reconcile.mock.callCount(), 1);
+  assert.equal(onError.mock.callCount(), 1);
+
+  const idle = createImportCandidateExecutionHeartbeat({ startNextWaitingDownload: start });
+  assert.equal((await idle.tick()).reason, 'not_due');
+  assert.equal(start.mock.callCount(), 2);
+  const paused = createImportCandidateExecutionHeartbeat({ startNextWaitingDownload: start,
+    heartbeatPauseService: { resolveHeartbeatReadiness: async () => ({ allowed: false }) } });
+  await paused.tick();
+  assert.equal(start.mock.callCount(), 2);
+});

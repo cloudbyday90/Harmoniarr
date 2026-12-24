@@ -512,6 +512,7 @@ export function createImportCandidateModule({
     confirmDownloadHandoff: importExecutionHandoffService.confirmDownloadHandoff,
     ownsRecoveryCandidate: importCandidateRecoveryService.ownsRecoveryCandidate,
     isCurrentExecutionObservation: musicQueueRecoveryService.isCurrentExecutionObservation,
+    isLibraryAddActive: async () => Boolean(await importCandidateApplyRunStore.getActiveRun()),
     recordAcceptedCandidateObservation: recordImportExecutionAcceptedObservation,
     transitionOwnedExecutionCandidate: musicQueueExecutionObservationService.transitionOwnedExecutionCandidate,
     buildImportCandidateExecutionSummary: importCandidateExecutionSummaryService.buildImportCandidateExecutionSummary,

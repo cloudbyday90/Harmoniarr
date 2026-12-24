@@ -142,6 +142,7 @@ export function createImportCandidateExecutionReconciliationService({
   closeAbandonedPreparation = async () => ({ closed: false }),
   ownsRecoveryCandidate = ({ candidate }) => hasPersistedMusicQueueOwnership(candidate),
   isCurrentExecutionObservation = async () => true,
+  isLibraryAddActive = async () => false,
   recordAcceptedCandidateObservation = async () => {},
   transitionOwnedExecutionCandidate = null,
   markImportCandidateDownloadFailed = async () => null,
@@ -154,7 +155,9 @@ export function createImportCandidateExecutionReconciliationService({
   startSafeApplyRunAfterDownloadCompleted = null,
   updateImportExecutionRunItem = async () => null,
 } = {}) {
-  async function reconcileImportCandidateExecutionSummary({
+  let previousCheck = Promise.resolve();
+
+  async function reconcileExecutionSummary({
     actorUserId = null,
     executionSummary = { currentRun: null },
     requestMetadata = null,
@@ -226,6 +229,10 @@ export function createImportCandidateExecutionReconciliationService({
       if (!candidate || candidate.status === targetStatus || !canTransition(candidate.status, targetStatus)) {
         continue;
       }
+
+      // Only one library add runs at a time. A finished download waits for the
+      // next check, because nothing would start its add again after a refusal.
+      if (targetStatus === 'import_pending' && await isLibraryAddActive()) continue;
 
       const scopedObservation = await ownsRecoveryCandidate({ candidate, operationRunId: run?.id ?? null });
       const attemptOwned = item.planningSnapshot?.execution?.handoff?.attempt != null;
@@ -390,6 +397,13 @@ export function createImportCandidateExecutionReconciliationService({
       retries,
       autoApplyRuns,
     };
+  }
+
+  /** Provider notifications and the regular check can overlap, so checks run one after another. */
+  function reconcileImportCandidateExecutionSummary(input) {
+    const check = previousCheck.then(() => reconcileExecutionSummary(input));
+    previousCheck = check.catch(() => {});
+    return check;
   }
 
   async function reconcileImportCandidateExecutionState({

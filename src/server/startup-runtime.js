@@ -154,6 +154,7 @@ export async function startServerRuntime({
       runtimeReporter.writeError(error, { label: 'import execution heartbeat failed' });
     },
     reconcileImportCandidateExecutionState: importCandidateModule.importCandidateExecutionReconciliationService.reconcileImportCandidateExecutionState,
+    startNextWaitingDownload: importCandidateModule.importCandidateAutoDownloadRunService?.startNextWaitingDownload,
   });
   const metadataRefreshHeartbeat = buildMetadataRefreshHeartbeat({
     getDependencyHealth,

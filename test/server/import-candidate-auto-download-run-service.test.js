@@ -209,3 +209,19 @@ test('startDownloadRunAfterAutoSelection blocks provider enqueue when managed fo
   assert.equal(getProviderStatus.mock.callCount(), 0);
   assert.equal(startImportCandidateExecutionRun.mock.callCount(), 0);
 });
+
+test('a waiting automatic choice starts with the usual checks, and nothing happens when none is waiting', async (t) => {
+  for (const [waiting, status, started, starts] of [
+    [{ importCandidateId: 'candidate-1', sourceSearchId: 'search-1' }, 'healthy', true, 1],
+    [{ importCandidateId: 'candidate-1', sourceSearchId: 'search-1' }, 'unavailable', false, 0],
+    [null, 'healthy', undefined, 0],
+  ]) {
+    const start = t.mock.fn(async () => ({ run: { id: 'run-1' } }));
+    const service = createImportCandidateAutoDownloadRunService({ findWaitingAutomaticDownloadFn: async () => waiting,
+      getAutomaticDownloadFolderReadiness: async () => ({ ready: true }), getProviderStatus: async () => ({ status }),
+      loadSettingsFn: async () => ({ library: {} }), startImportCandidateExecutionRun: start });
+    assert.equal((await service.startNextWaitingDownload())?.started, started);
+    assert.equal(start.mock.callCount(), starts);
+    if (starts) assert.equal(start.mock.calls[0].arguments[0].selectedCandidateId, 'candidate-1');
+  }
+});

@@ -18,6 +18,7 @@
 
 import { loadSettings } from '../settings.js';
 import { createAutomaticDownloadFolderReadinessService } from '../paths/automatic-download-folder-readiness-service.js';
+import { findWaitingAutomaticDownload } from './import-candidate-execution-repository.js';
 
 export const AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE = 'auto_selection';
 
@@ -41,6 +42,7 @@ function resolveAutoStartEnabled(settings) {
 }
 
 export function createImportCandidateAutoDownloadRunService({
+  findWaitingAutomaticDownloadFn = findWaitingAutomaticDownload,
   getAutomaticDownloadFolderReadiness = createAutomaticDownloadFolderReadinessService().getAutomaticDownloadFolderReadiness,
   getProviderStatus = null,
   loadSettingsFn = loadSettings,
@@ -223,9 +225,18 @@ export function createImportCandidateAutoDownloadRunService({
     }
   }
 
+  /** Starts one automatic choice that had to wait, through the same checks as a new one. */
+  async function startNextWaitingDownload() {
+    const waiting = await findWaitingAutomaticDownloadFn();
+    return waiting ? startDownloadRunAfterAutoSelection({
+      autoSelectionResult: { selected: true, selectedCandidateId: waiting.importCandidateId },
+      sourceSearchId: waiting.sourceSearchId,
+    }) : null;
+  }
   return {
     checkAutomaticDownloadReadiness,
     prepareAutomaticDownloadStart,
     startDownloadRunAfterAutoSelection,
+    startNextWaitingDownload,
   };
 }

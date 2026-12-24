@@ -536,3 +536,40 @@ test('a refused normal snapshot CAS cannot advance phase or trigger recovery', a
   assert.equal(updateImportExecutionRunItem.mock.callCount(), 1);
   assert.equal(result.summary.snapshotsUpdated, 0); assert.equal(result.summary.transitioned, 0);
 });
+
+test('downloads that finish together are added to the library one after another, and none is left behind', async () => {
+  const statuses = new Map([['first', 'downloading'], ['second', 'downloading']]);
+  let activeAdd = null;
+  const service = createImportCandidateExecutionReconciliationService({
+    getImportCandidate: async ({ importCandidateId }) => ({ id: importCandidateId, status: statuses.get(importCandidateId) }),
+    isLibraryAddActive: async () => activeAdd !== null,
+    markImportCandidateImportPending: async ({ importCandidateId }) => {
+      statuses.set(importCandidateId, 'import_pending');
+      return { candidate: { id: importCandidateId, status: 'import_pending' } };
+    },
+    startSafeApplyRunAfterDownloadCompleted: async ({ importCandidateId }) => {
+      await new Promise((resolve) => { setImmediate(resolve); });
+      assert.equal(activeAdd, null);
+      activeAdd = importCandidateId;
+      return { started: true };
+    },
+    updateImportExecutionRunItem: async (item) => item,
+  });
+  const check = (...ids) => service.reconcileImportCandidateExecutionState({ executionSummary: { currentRun: { id: `run-${ids[0]}`, status: 'completed',
+    items: ids.map((id) => ({ importCandidateId: id, itemStatus: 'queued', liveTransferSummary: { status: 'completed' } })) } } });
+  await Promise.all([check('first'), check('second')]);
+  assert.deepEqual([...statuses.values()], ['import_pending', 'downloading']);
+  activeAdd = null;
+  await check('first', 'second');
+  assert.deepEqual([...statuses.values()], ['import_pending', 'import_pending']);
+  assert.equal(activeAdd, 'second');
+});
+
+test('a failed download check does not stop the next one', async () => {
+  let fail = true;
+  const service = createImportCandidateExecutionReconciliationService({
+    buildImportCandidateExecutionSummary: async () => { if (fail) throw new Error('database unavailable'); return { currentRun: null }; } });
+  await assert.rejects(service.reconcileImportCandidateExecutionState(), /database unavailable/);
+  fail = false;
+  assert.equal((await service.reconcileImportCandidateExecutionState()).summary.transitioned, 0);
+});

@@ -37,15 +37,16 @@ export function createImportCandidateExecutionConfirmationWorklistStore({ getPoo
     return { runIds: [...new Set(waiting.map((row) => row.operation_run_id))].slice(0, boundedLimit),
       pendingConfirmationCount: waiting.length };
   }
+  /** Older jobs whose accepted downloads are still in progress, or whose original request was restored. */
   async function listRestoredExecutionRuns({ excludeRunId = null, limit = MAX_UNCONFIRMED_EXECUTION_RUNS } = {}) {
     const bounded = Number.isInteger(limit) && limit > 0 ? Math.min(limit, MAX_UNCONFIRMED_EXECUTION_RUNS) : MAX_UNCONFIRMED_EXECUTION_RUNS;
     const result = await getPoolFn().query(`SELECT source_item.operation_run_id,MIN(source_item.updated_at) AS last_checked_at,
       jsonb_agg(source_item.import_candidate_id ORDER BY source_item.import_candidate_id) AS candidate_ids
       FROM import_execution_run_items source_item JOIN import_candidates candidate ON candidate.id=source_item.import_candidate_id
-      JOIN operation_runs retired ON retired.summary #>> '{downloadOriginSupersession,sourceRunId}'=source_item.operation_run_id::text
-        AND retired.summary #>> '{downloadOriginSupersession,importCandidateId}'=source_item.import_candidate_id::text
-      WHERE candidate.status IN ('selected','downloading')
-        AND ${validExecutionOriginSupersessionSql({ runAlias: 'retired', importCandidateIdSql: 'candidate.id' })}
+      WHERE (candidate.status='downloading' OR (candidate.status='selected' AND EXISTS(SELECT 1 FROM operation_runs retired
+          WHERE retired.summary #>> '{downloadOriginSupersession,sourceRunId}'=source_item.operation_run_id::text
+            AND retired.summary #>> '{downloadOriginSupersession,importCandidateId}'=source_item.import_candidate_id::text
+            AND ${validExecutionOriginSupersessionSql({ runAlias: 'retired', importCandidateIdSql: 'candidate.id' })})))
         AND source_item.operation_run_id=${effectiveExecutionOriginSql({ importCandidateIdSql: 'candidate.id' })}
         AND ($1::text IS NULL OR source_item.operation_run_id::text<>$1::text)
       GROUP BY source_item.operation_run_id ORDER BY last_checked_at,source_item.operation_run_id LIMIT $2`, [excludeRunId, bounded]);
