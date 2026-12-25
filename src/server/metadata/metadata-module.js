@@ -403,6 +403,7 @@ export function createMetadataModule({
       searchLocalMetadataReleaseGroups: resolvedMetadataSearchService.searchReleaseGroups,
       searchLocalMetadataReleases: resolvedMetadataSearchService.searchReleases,
       listAllMonitoredArtists: resolvedMetadataSearchService.listAllMonitoredArtists,
+      searchMusicBrainzAlbums: resolvedMusicBrainzSearchService.searchAlbums,
       searchMusicBrainzArtists: resolvedMusicBrainzSearchService.searchArtists,
       searchMusicBrainzReleases: resolvedMusicBrainzSearchService.searchReleases,
       getSimilarArtists: resolvedSimilarArtistsService.getSimilarArtists,

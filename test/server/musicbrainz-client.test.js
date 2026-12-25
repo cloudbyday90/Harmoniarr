@@ -161,6 +161,19 @@ test('MusicBrainz client exposes throttling details when retries are exhausted',
   );
 });
 
+test('MusicBrainz client searches release groups', async (t) => {
+  const fetchImpl = t.mock.fn(async () => createJsonResponse({ count: 0, 'release-groups': [] }));
+  const client = createTestClient({ fetchImpl });
+
+  assert.deepEqual(await client.searchReleaseGroups({ query: 'releasegroup:"Amber"', limit: 50 }), { count: 0, 'release-groups': [] });
+
+  const url = fetchImpl.mock.calls[0].arguments[0];
+  assert.equal(url.pathname, '/ws/2/release-group');
+  assert.equal(url.searchParams.get('query'), 'releasegroup:"Amber"');
+  assert.equal(url.searchParams.get('limit'), '50');
+  assert.equal(url.searchParams.has('dismax'), false);
+});
+
 test('MusicBrainz client classifies non-retryable upstream failures as request failures', async (t) => {
   const fetchImpl = t.mock.fn(async () => createJsonResponse({ error: 'bad request' }, {
     status: 400,

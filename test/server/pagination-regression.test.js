@@ -111,6 +111,7 @@ function createMetadataApp() {
       searchLocalMetadataReleases: async () => ({ results: [] }),
       searchAllLocalMetadata: async () => ({ artists: [], releaseGroups: [], releases: [] }),
       searchMusicBrainzArtists: async () => ({ results: [] }),
+      searchMusicBrainzAlbums: async () => ({ results: [] }),
       searchMusicBrainzReleases: async () => ({ results: [] }),
       browseMusicBrainzArtistReleaseGroups: async () => ({ browse: { results: [] } }),
       getMusicBrainzReleaseGroupReleases: async () => ({ results: [] }),
@@ -200,6 +201,7 @@ runPaginationRegressionTests(createMetadataApp, [
   { path: '/api/v1/metadata/artists/:artistId/similar', params: ['limit'], pathParams: { artistId: 'artist-1' } },
   { path: '/api/v1/metadata/musicbrainz/artists/search', params: ['limit'] },
   { path: '/api/v1/metadata/musicbrainz/releases/search', params: ['limit'] },
+  { path: '/api/v1/metadata/musicbrainz/albums/search', params: ['limit'] },
   { path: '/api/v1/metadata/musicbrainz/artists/:artistId/release-groups', params: ['limit', 'offset'], pathParams: { artistId: 'mb-1' } },
   { path: '/api/v1/metadata/musicbrainz/release-groups/:releaseGroupId/releases', params: ['limit', 'offset'], pathParams: { releaseGroupId: 'rg-1' } },
 ]);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { buildAlbumSearchQuery } from '../../src/server/metadata/musicbrainz-album-search-policy.js';
 import { createMusicBrainzSearchService } from '../../src/server/metadata/musicbrainz-search-service.js';
 
 function createProviderError() {
@@ -149,6 +150,47 @@ test('createMusicBrainzSearchService builds release queries through the shared c
   assert.equal(result.results[0].releaseGroup.id, 'mb-rg-1');
   assert.equal(result.results[0].trackCount, 17);
   assert.equal(result.results[0].mediaCount, 1);
+});
+
+test('an album search asks for release groups, ranks them, and cuts to the limit', async (t) => {
+  const releaseGroup = (id, count, extra = {}) => ({ id, title: 'Discovery', count, 'primary-type': 'Album', 'secondary-types': [],
+    'artist-credit': [{ name: 'Daft', joinphrase: ' & ', artist: { id: 'artist-1', name: 'Daft', 'sort-name': 'Daft' } }, { name: 'Punk' }],
+    'first-release-date': '2001-02-26', ...extra });
+  const searchReleaseGroups = t.mock.fn(async () => ({ count: 396, offset: 0, 'release-groups': [
+    releaseGroup('rg-few', undefined, { 'first-release-date': '', 'artist-credit': undefined, 'primary-type': undefined, 'secondary-types': undefined }),
+    releaseGroup('rg-many', 25), releaseGroup('rg-some', 3)] }));
+  const service = createMusicBrainzSearchService({ musicBrainzClient: { searchReleaseGroups } });
+
+  const search = await service.searchAlbums({ query: '  discovery ', limit: 2 });
+
+  assert.deepEqual(searchReleaseGroups.mock.calls[0].arguments, [{ limit: 50, query: buildAlbumSearchQuery('discovery') }]);
+  assert.deepEqual({ limit: search.limit, query: search.query, total: search.total }, { limit: 2, query: 'discovery', total: 396 });
+  assert.deepEqual(search.results.map(({ releaseGroupId }) => releaseGroupId), ['rg-many', 'rg-some']);
+  assert.deepEqual(search.results[0], {
+    artist: { id: 'artist-1', name: 'Daft', sortName: 'Daft' },
+    artistCredit: 'Daft & Punk',
+    date: '2001-02-26',
+    editionCount: 25,
+    releaseGroup: { id: 'rg-many', primaryType: 'Album', secondaryTypes: [] },
+    releaseGroupId: 'rg-many',
+    sourceProvider: 'musicbrainz',
+    title: 'Discovery',
+  });
+  const [, , sparse] = (await service.searchAlbums({ query: 'discovery' })).results;
+  assert.deepEqual(sparse, { artist: null, artistCredit: null, date: null, editionCount: 0,
+    releaseGroup: { id: 'rg-few', primaryType: null, secondaryTypes: [] }, releaseGroupId: 'rg-few', sourceProvider: 'musicbrainz', title: 'Discovery' });
+});
+
+test('an album search refuses an empty query and reports provider failures', async (t) => {
+  const providerError = createProviderError();
+  const searchReleaseGroups = t.mock.fn(async () => { throw providerError; });
+  const providerHealthRecorder = { recordError: t.mock.fn(), recordSuccess: t.mock.fn() };
+  const service = createMusicBrainzSearchService({ musicBrainzClient: { searchReleaseGroups }, providerHealthRecorder });
+
+  await assert.rejects(() => service.searchAlbums({ query: ' ' }), { code: 'validation_error', status: 400 });
+  assert.equal(searchReleaseGroups.mock.callCount(), 0);
+  await assert.rejects(() => service.searchAlbums({ query: 'amber' }), providerError);
+  assert.equal(providerHealthRecorder.recordError.mock.callCount(), 1);
 });
 
 test('createMusicBrainzSearchService validates before calling the provider client', async (t) => {

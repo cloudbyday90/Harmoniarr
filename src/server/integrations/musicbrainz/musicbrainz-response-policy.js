@@ -13,6 +13,7 @@ const budgets = Object.freeze({
   'release-group lookup': 4_000_000,
   'artist search': 2_000_000,
   'release search': 4_000_000,
+  'release-group search': 4_000_000,
   'artist release-group browse': 2_000_000,
   'release-group release browse': 8_000_000,
 });

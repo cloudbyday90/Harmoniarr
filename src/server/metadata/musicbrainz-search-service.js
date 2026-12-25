@@ -21,7 +21,12 @@ import {
   normalizeSearchLimit,
   normalizeSearchText,
 } from '../validators/metadata-search-validator.js';
+import { buildAlbumSearchQuery, quoteLucene, rankAlbumSearchResults } from './musicbrainz-album-search-policy.js';
 import { observeMusicBrainzProviderCall } from './musicbrainz-provider-health.js';
+
+const DEFAULT_ALBUM_LIMIT = 24;
+// More than one page, so ranking can lift a well-known album MusicBrainz placed lower.
+const ALBUM_CANDIDATE_LIMIT = 50;
 
 function buildArtistCredit(artistCredit) {
   if (!Array.isArray(artistCredit)) {
@@ -34,14 +39,6 @@ function buildArtistCredit(artistCredit) {
     .trim();
 
   return text || null;
-}
-
-function escapeLucenePhrase(value) {
-  return value.replace(/([-+!(){}[\]^"~*?:\\/]|&&|\|\|)/g, '\\$1');
-}
-
-function quoteLucene(value) {
-  return `"${escapeLucenePhrase(value)}"`;
 }
 
 function toScore(value) {
@@ -74,6 +71,25 @@ function normalizeArtistSearchResult(artist) {
           ended: artist['life-span'].ended ?? null,
         }
       : null,
+  };
+}
+
+/** Named by its release group only: an album is not one particular edition. */
+function normalizeAlbumSearchResult(releaseGroup) {
+  const artist = releaseGroup['artist-credit']?.[0]?.artist;
+  return {
+    artist: artist ? { id: artist.id, name: artist.name, sortName: artist['sort-name'] ?? null } : null,
+    artistCredit: buildArtistCredit(releaseGroup['artist-credit']),
+    date: releaseGroup['first-release-date'] || null,
+    editionCount: releaseGroup.count ?? 0,
+    releaseGroup: {
+      id: releaseGroup.id,
+      primaryType: releaseGroup['primary-type'] ?? null,
+      secondaryTypes: releaseGroup['secondary-types'] ?? [],
+    },
+    releaseGroupId: releaseGroup.id,
+    sourceProvider: 'musicbrainz',
+    title: releaseGroup.title,
   };
 }
 
@@ -156,6 +172,27 @@ export function createMusicBrainzSearchService({
     };
   }
 
+  async function searchAlbums({ query, limit }) {
+    const normalizedQuery = normalizeSearchText(query, 'query');
+    const normalizedLimit = normalizeSearchLimit(limit, DEFAULT_ALBUM_LIMIT);
+
+    const payload = await observeMusicBrainzProviderCall(
+      providerHealthRecorder,
+      () => musicBrainzClient.searchReleaseGroups({
+        limit: ALBUM_CANDIDATE_LIMIT,
+        query: buildAlbumSearchQuery(normalizedQuery),
+      }),
+    );
+    const albums = (payload['release-groups'] ?? []).map(normalizeAlbumSearchResult);
+
+    return {
+      limit: normalizedLimit,
+      query: normalizedQuery,
+      results: rankAlbumSearchResults(normalizedQuery, albums).slice(0, normalizedLimit),
+      total: payload.count ?? 0,
+    };
+  }
+
   async function searchReleases({ artist, release, limit }) {
     const normalizedRelease = normalizeSearchText(release, 'release');
     const normalizedArtist = artist == null || artist === ''
@@ -195,6 +232,7 @@ export function createMusicBrainzSearchService({
 
   return {
     checkProviderHealth,
+    searchAlbums,
     searchArtists,
     searchReleases,
   };

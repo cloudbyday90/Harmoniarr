@@ -192,6 +192,7 @@ function collectRegisteredRoutes() {
     searchLocalMetadataReleases: asyncNoopResult({}),
     listOperatorMonitoredArtistProjections: asyncNoopResult({ results: [] }),
     searchMusicBrainzArtists: asyncNoopResult({}),
+    searchMusicBrainzAlbums: asyncNoopResult({}),
     searchMusicBrainzReleases: asyncNoopResult({}),
     getSimilarArtists: asyncNoopResult({ similar: [] }),
     getReleaseGroupTracklist: asyncNoopResult({}),

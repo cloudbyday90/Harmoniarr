@@ -23,6 +23,7 @@ const operations = [
   ['lookupReleaseGroup', { releaseGroupId: 'fixture' }, 4_000_000, '/release-group/fixture', { inc: 'artist-credits+releases' }],
   ['searchArtists', { query: secret, limit: 100, offset: 3, dismax: true }, 2_000_000, '/artist', { query: secret, limit: '100', offset: '3', dismax: 'true' }],
   ['searchReleases', { query: secret, limit: 100, offset: 3 }, 4_000_000, '/release', { query: secret, limit: '100', offset: '3' }],
+  ['searchReleaseGroups', { query: secret, limit: 100, offset: 3 }, 4_000_000, '/release-group', { query: secret, limit: '100', offset: '3' }],
   ['browseArtistReleaseGroups', { artistId: 'fixture', limit: 100, offset: 7 }, 2_000_000, '/release-group',
     { artist: 'fixture', limit: '100', offset: '7', 'release-group-status': 'website-default', inc: 'artist-credits' }],
   ['browseReleaseGroupReleases', { releaseGroupId: 'fixture', limit: 100, offset: 7 }, 8_000_000, '/release',

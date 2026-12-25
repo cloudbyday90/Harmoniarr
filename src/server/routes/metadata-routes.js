@@ -76,6 +76,7 @@ export function registerMetadataRoutes(app, {
   searchAllLocalMetadata,
   listOperatorMonitoredArtistProjections,
   listAllMonitoredArtists,
+  searchMusicBrainzAlbums,
   searchMusicBrainzArtists,
   searchMusicBrainzReleases,
   getSimilarArtists,
@@ -484,6 +485,14 @@ export function registerMetadataRoutes(app, {
     search: await searchMusicBrainzArtists({
       query: request.query.q,
       limit: sanitizePageLimit(request.query.limit, { default: 10, max: 25 }),
+    }),
+  }));
+
+  registerSessionGetJsonRoute('/api/v1/metadata/musicbrainz/albums/search', async (request) => ({
+    provider: 'musicbrainz',
+    search: await searchMusicBrainzAlbums({
+      query: request.query.q,
+      limit: sanitizePageLimit(request.query.limit, { default: 24, max: 25 }),
     }),
   }));
 

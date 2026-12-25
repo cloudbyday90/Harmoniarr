@@ -1561,3 +1561,19 @@ test('metadata tracklist route asks for requester names only for admins', async 
     });
   }
 });
+
+test('the album search route needs a session and passes the words and limit on', async (t) => {
+  const searchMusicBrainzAlbums = t.mock.fn(async () => ({ results: [{ releaseGroupId: 'rg-1' }] }));
+  await withServer(createMetadataRouteTestApp({ searchMusicBrainzAlbums }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/metadata/musicbrainz/albums/search?q=the%20bends`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, provider: 'musicbrainz', search: { results: [{ releaseGroupId: 'rg-1' }] } });
+    assert.deepEqual(searchMusicBrainzAlbums.mock.calls[0].arguments, [{ limit: 24, query: 'the bends' }]);
+  });
+
+  const signedOut = createMetadataRouteTestApp({ searchMusicBrainzAlbums, requireSession: async () => { throw createApiError(401, 'auth_required', 'Session required'); } });
+  await withServer(signedOut, async (baseUrl) => {
+    assert.equal((await fetch(`${baseUrl}/api/v1/metadata/musicbrainz/albums/search?q=amber`)).status, 401);
+  });
+  assert.equal(searchMusicBrainzAlbums.mock.callCount(), 1);
+});
