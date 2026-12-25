@@ -74,7 +74,8 @@ pretending to search.
 ## Not included
 
 Approvals, quotas, edition preferences, new settings, new tables, and changes to
-the menu or album cards. The menu and cards are step 2.
+the menu or album cards. The menu and cards are step 2; see its
+[design](REQUEST_SCREENS_DESIGN.md) and [outcome](REQUEST_SCREENS_OUTCOME.md).
 
 ## How we will know it works
 

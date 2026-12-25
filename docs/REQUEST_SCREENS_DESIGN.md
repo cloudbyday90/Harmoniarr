@@ -1,9 +1,9 @@
 # Menu, search and album labels: design
 
-Date: 2026-12-25. Status: **approach approved 2026-12-25; this write-up awaits
-approval**. This is step 2 of the
+Date: 2026-12-25. Status: **approved 2026-12-25 and built**. This is step 2 of the
 [request design](REQUEST_PIPELINE_DESIGN.md). See the
-[build plan](superpowers/plans/2026-12-25-request-screens.md).
+[build plan](superpowers/plans/2026-12-25-request-screens.md) and the
+[outcome](REQUEST_SCREENS_OUTCOME.md).
 
 ## Why
 

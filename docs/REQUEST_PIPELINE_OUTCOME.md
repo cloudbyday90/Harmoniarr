@@ -2,7 +2,7 @@
 
 Date: 2026-12-24. Step 1 of the [design](REQUEST_PIPELINE_DESIGN.md), built from
 the [plan](superpowers/plans/2026-12-24-request-pipeline.md) on local `main`.
-Step 2 (menu and album cards) has not been started.
+Step 2 (menu and album cards) has its own [outcome](REQUEST_SCREENS_OUTCOME.md).
 
 ## What works now
 
