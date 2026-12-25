@@ -227,11 +227,11 @@ suite('browser operator workflow smoke coverage', () => {
 
       await page.goto(`${baseUrl}/app/search`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('heading', { name: 'Search', exact: true }).waitFor();
-      await page.getByLabel('Search for an artist or release').fill('Music Has the Right to Children');
+      await page.getByLabel('Search for an artist or album').fill('Music Has the Right to Children');
       await page.getByRole('button', { name: 'Search' }).click();
 
       await page.getByRole('heading', { name: 'Artists' }).waitFor();
-      await page.getByRole('heading', { name: 'Releases' }).waitFor();
+      await page.getByRole('heading', { name: 'Albums' }).waitFor();
       await page.getByText('Music Has the Right to Children').waitFor();
 
       const releaseArtwork = page.locator('img[alt="Music Has the Right to Children"]').first();

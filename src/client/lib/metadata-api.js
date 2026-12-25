@@ -87,8 +87,8 @@ export function searchMusicBrainzArtists({ query, limit, signal } = {}) {
   return apiRequest(`/api/v1/metadata/musicbrainz/artists/search${buildQueryString({ q: query, limit })}`, { signal });
 }
 
-export function searchMusicBrainzReleases({ artist, release, limit } = {}) {
-  return apiRequest(`/api/v1/metadata/musicbrainz/releases/search${buildQueryString({ artist, release, limit })}`);
+export function searchMusicBrainzAlbums({ query, limit, signal } = {}) {
+  return apiRequest(`/api/v1/metadata/musicbrainz/albums/search${buildQueryString({ q: query, limit })}`, { signal });
 }
 
 export function fetchSimilarArtists(artistId, { limit, signal } = {}) {

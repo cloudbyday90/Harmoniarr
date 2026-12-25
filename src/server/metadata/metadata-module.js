@@ -405,7 +405,6 @@ export function createMetadataModule({
       listAllMonitoredArtists: resolvedMetadataSearchService.listAllMonitoredArtists,
       searchMusicBrainzAlbums: resolvedMusicBrainzSearchService.searchAlbums,
       searchMusicBrainzArtists: resolvedMusicBrainzSearchService.searchArtists,
-      searchMusicBrainzReleases: resolvedMusicBrainzSearchService.searchReleases,
       getSimilarArtists: resolvedSimilarArtistsService.getSimilarArtists,
       getReleaseGroupTracklist: resolvedReleaseGroupTracklistService.getReleaseGroupTracklist,
       markCanonicalRelease: forceCanonicalRelease,

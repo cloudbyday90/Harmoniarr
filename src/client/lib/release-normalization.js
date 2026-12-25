@@ -20,7 +20,7 @@
  * Release normalization helpers.
  *
  * Provides stable request key derivation and request payload normalization
- * for MusicBrainz release search results. Shared by `useReleaseRequest.js`,
+ * for MusicBrainz search results. Shared by `useReleaseRequest.js`,
  * `ReleaseCard.vue`, and related components.
  */
 

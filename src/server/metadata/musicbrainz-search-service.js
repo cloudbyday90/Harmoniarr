@@ -21,7 +21,7 @@ import {
   normalizeSearchLimit,
   normalizeSearchText,
 } from '../validators/metadata-search-validator.js';
-import { buildAlbumSearchQuery, quoteLucene, rankAlbumSearchResults } from './musicbrainz-album-search-policy.js';
+import { buildAlbumSearchQuery, rankAlbumSearchResults } from './musicbrainz-album-search-policy.js';
 import { observeMusicBrainzProviderCall } from './musicbrainz-provider-health.js';
 
 const DEFAULT_ALBUM_LIMIT = 24;
@@ -93,40 +93,6 @@ function normalizeAlbumSearchResult(releaseGroup) {
   };
 }
 
-function normalizeReleaseSearchResult(release) {
-  return {
-    id: release.id,
-    sourceProvider: 'musicbrainz',
-    musicbrainzReleaseId: release.id,
-    title: release.title,
-    status: release.status ?? null,
-    date: release.date ?? null,
-    country: release.country ?? null,
-    barcode: release.barcode ?? null,
-    packaging: release.packaging ?? null,
-    score: toScore(release.score),
-    artistCredit: buildArtistCredit(release['artist-credit']),
-    artist: Array.isArray(release['artist-credit']) && release['artist-credit'][0]?.artist
-      ? {
-          id: release['artist-credit'][0].artist.id,
-          name: release['artist-credit'][0].artist.name,
-          sortName: release['artist-credit'][0].artist['sort-name'] ?? null,
-        }
-      : null,
-    releaseGroup: release['release-group']
-      ? {
-          id: release['release-group'].id,
-          primaryType: release['release-group']['primary-type'] ?? null,
-          secondaryTypes: Array.isArray(release['release-group']['secondary-types'])
-            ? release['release-group']['secondary-types']
-            : [],
-        }
-      : null,
-    trackCount: release['track-count'] ?? null,
-    mediaCount: Array.isArray(release.media) ? release.media.length : null,
-  };
-}
-
 export function createMusicBrainzSearchService({
   musicBrainzClient = createMusicBrainzClient(),
   providerHealthRecorder = null,
@@ -193,47 +159,9 @@ export function createMusicBrainzSearchService({
     };
   }
 
-  async function searchReleases({ artist, release, limit }) {
-    const normalizedRelease = normalizeSearchText(release, 'release');
-    const normalizedArtist = artist == null || artist === ''
-      ? null
-      : normalizeSearchText(artist, 'artist');
-    const normalizedLimit = normalizeSearchLimit(limit);
-
-    const queryParts = [
-      `release:${quoteLucene(normalizedRelease)}`,
-    ];
-
-    if (normalizedArtist) {
-      queryParts.unshift(`artist:${quoteLucene(normalizedArtist)}`);
-    }
-
-    const payload = await observeMusicBrainzProviderCall(
-      providerHealthRecorder,
-      () => musicBrainzClient.searchReleases({
-        query: queryParts.join(' AND '),
-        limit: normalizedLimit,
-      }),
-    );
-
-    return {
-      query: {
-        artist: normalizedArtist,
-        release: normalizedRelease,
-      },
-      limit: normalizedLimit,
-      total: payload.count ?? 0,
-      offset: payload.offset ?? 0,
-      results: Array.isArray(payload.releases)
-        ? payload.releases.map(normalizeReleaseSearchResult)
-        : [],
-    };
-  }
-
   return {
     checkProviderHealth,
     searchAlbums,
     searchArtists,
-    searchReleases,
   };
 }

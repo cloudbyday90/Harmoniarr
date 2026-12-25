@@ -40,6 +40,9 @@ function flatMap() {
     addRelease(item) {
       items.push({ type: 'release', item, flatIndex: index++ });
     },
+    addSearchAll(query) {
+      items.push({ type: 'searchAll', item: { id: 'all-music', query }, flatIndex: index++ });
+    },
     build() {
       return { items, count: index };
     },
@@ -75,6 +78,8 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
     for (const release of results.value.releases) {
       builder.addRelease(release);
     }
+    const typed = query.value.trim();
+    if (typed) builder.addSearchAll(typed);
     return builder.build();
   });
 
@@ -88,7 +93,13 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
   const hasReleaseGroupResults = computed(() => results.value.releaseGroups.length > 0);
   const hasReleaseResults = computed(() => results.value.releases.length > 0);
 
-  const totalResultCount = computed(() => flatResults.value.count);
+  /** The row that opens Search with the typed words. It is always the last one. */
+  const searchAllEntry = computed(() => {
+    const last = flatResults.value.items.at(-1);
+    return last?.type === 'searchAll' ? last : null;
+  });
+
+  const totalResultCount = computed(() => flatResults.value.count - (searchAllEntry.value ? 1 : 0));
 
   function reset() {
     cancelPending();
@@ -150,6 +161,8 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
 
   function scheduleSearch(value) {
     clearTimeout(debounceTimer);
+    // Enter now belongs to the new words, not to a result picked for the old ones.
+    activeIndex.value = -1;
     debounceTimer = setTimeout(() => search(value), DEBOUNCE_MS);
   }
 
@@ -219,16 +232,20 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
       }
       case 'release': {
         const release = entry.item;
-        await resolvedRouter.push({ name: 'search', query: { q: release.artistName ?? getReleaseArtistName(release) ?? getReleaseTitle(release) } });
+        const words = [getReleaseTitle(release), release.artistName ?? getReleaseArtistName(release)];
+        await resolvedRouter.push({ name: 'search', query: { q: words.filter(Boolean).join(' ') } });
         break;
       }
+      case 'searchAll':
+        await resolvedRouter.push({ name: 'search', query: { q: entry.item.query } });
+        break;
       default:
         break;
     }
   }
 
   function handleEnter({ close } = {}) {
-    const entry = selectActive();
+    const entry = selectActive() ?? searchAllEntry.value;
     if (!entry) return true;
     navigateToResult(entry, { close });
     return false;
@@ -256,6 +273,7 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
     resetQuery,
     results,
     scheduleSearch,
+    searchAllEntry,
     searchImmediate,
     selectActive,
     totalResultCount,

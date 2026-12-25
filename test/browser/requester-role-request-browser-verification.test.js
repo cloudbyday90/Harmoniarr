@@ -99,7 +99,6 @@ suite('Requester-role request browser verification', () => {
       assert.equal(fixtureState.userListFetchCount ?? 0, 0);
 
       const releasesList = await searchCatalogReleases(page, baseUrl, 'fixture electronic');
-      await page.getByText('Requester-safe search flow').waitFor();
 
       const confirmDialog = await openRequestConfirmationFromCard(
         page,

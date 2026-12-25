@@ -134,16 +134,6 @@ export function buildNetworkSearchStateLabel(state) {
 // ── Empty / pre-search copy ───────────────────────────────────────────────────
 
 /**
- * Body copy for the Music tab pre-search empty state.
- * Must not use operator language ("monitor") — requesters "follow" artists.
- *
- * @returns {string}
- */
-export function buildSearchPreSearchBody() {
-  return 'Find artists to follow or releases to request.';
-}
-
-/**
  * Body copy shown when a network search has no results yet.
  * Must not reference "Soulseek" or "peers" as implementation details.
  *

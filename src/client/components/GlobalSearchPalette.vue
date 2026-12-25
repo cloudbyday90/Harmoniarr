@@ -42,6 +42,7 @@ const {
   results,
   resetQuery,
   scheduleSearch,
+  searchAllEntry,
   totalResultCount,
 } = useGlobalSearch();
 
@@ -114,6 +115,8 @@ function onPanelKeydown(event) {
   }
 
   if (event.key === 'Enter') {
+    // On a focused row, Enter opens that row.
+    if (event.target !== inputRef.value) return;
     event.preventDefault();
     const handled = handleEnter({ close });
     if (!handled) return;
@@ -154,7 +157,7 @@ watch(activeIndex, () => {
   nextTick(() => {
     const entry = activeEntry.value;
     if (!entry) return;
-    const id = resultItemId(entry.type, entry.item);
+    const id = resultItemId(entry.type, entry.item.id);
     const el = document.getElementById(id);
     if (el) {
       el.scrollIntoView({ block: 'nearest' });
@@ -165,7 +168,7 @@ watch(activeIndex, () => {
 const activeDescendantId = computed(() => {
   const entry = activeEntry.value;
   if (!entry) return undefined;
-  return resultItemId(entry.type, entry.item);
+  return resultItemId(entry.type, entry.item.id);
 });
 
 const activeEntry = computed(() => {
@@ -180,8 +183,8 @@ function isEntryActive(type, item) {
   return activeEntry.value.type === type && activeEntry.value.item === item;
 }
 
-function resultItemId(type, index) {
-  return `search-result-${type}-${index}`;
+function resultItemId(type, id) {
+  return `search-result-${type}-${id}`;
 }
 
 const isMac = typeof navigator !== 'undefined'
@@ -253,9 +256,9 @@ const shortcutKey = isMac ? 'Cmd+K' : 'Ctrl+K';
                 Artists
               </div>
               <button
-                v-for="(artist, i) in results.artists"
+                v-for="artist in results.artists"
                 :key="artist.id"
-                :id="resultItemId('artist', i)"
+                :id="resultItemId('artist', artist.id)"
                 class="hx-search-item"
                 :class="{ 'is-active': isEntryActive('artist', artist) }"
                 role="option"
@@ -281,9 +284,9 @@ const shortcutKey = isMac ? 'Cmd+K' : 'Ctrl+K';
                 Albums
               </div>
               <button
-                v-for="(rg, i) in results.releaseGroups"
+                v-for="rg in results.releaseGroups"
                 :key="rg.id"
-                :id="resultItemId('releaseGroup', i)"
+                :id="resultItemId('releaseGroup', rg.id)"
                 class="hx-search-item"
                 :class="{ 'is-active': isEntryActive('releaseGroup', rg) }"
                 role="option"
@@ -308,9 +311,9 @@ const shortcutKey = isMac ? 'Cmd+K' : 'Ctrl+K';
                 Releases
               </div>
               <button
-                v-for="(release, i) in results.releases"
+                v-for="release in results.releases"
                 :key="release.id"
-                :id="resultItemId('release', i)"
+                :id="resultItemId('release', release.id)"
                 class="hx-search-item"
                 :class="{ 'is-active': isEntryActive('release', release) }"
                 role="option"
@@ -326,6 +329,19 @@ const shortcutKey = isMac ? 'Cmd+K' : 'Ctrl+K';
               </button>
             </div>
           </template>
+
+          <button
+            v-if="searchAllEntry"
+            :id="resultItemId('searchAll', searchAllEntry.item.id)"
+            class="hx-search-item"
+            :class="{ 'is-active': isEntryActive('searchAll', searchAllEntry.item) }"
+            role="option"
+            :aria-selected="isEntryActive('searchAll', searchAllEntry.item)"
+            @click="onResultClick(searchAllEntry)"
+            @mousemove="activeIndex = searchAllEntry.flatIndex"
+          >
+            <span class="hx-search-item-text">Search all music for “{{ searchAllEntry.item.query }}”</span>
+          </button>
         </div>
 
         <div class="hx-search-footer" aria-hidden="true">

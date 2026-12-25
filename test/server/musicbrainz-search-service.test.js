@@ -54,7 +54,6 @@ test('createMusicBrainzSearchService normalizes artist search requests and resul
   const service = createMusicBrainzSearchService({
     musicBrainzClient: {
       searchArtists,
-      searchReleases: async () => ({ releases: [] }),
     },
     providerHealthRecorder,
   });
@@ -92,64 +91,6 @@ test('createMusicBrainzSearchService normalizes artist search requests and resul
       },
     }],
   });
-});
-
-test('createMusicBrainzSearchService builds release queries through the shared client', async (t) => {
-  const searchReleases = t.mock.fn(async ({ query, limit }) => {
-    assert.equal(query, 'artist:"Boards of Canada" AND release:"Music Has the Right to Children"');
-    assert.equal(limit, 2);
-
-    return {
-      count: 1,
-      offset: 0,
-      releases: [{
-        id: 'mb-release-1',
-        title: 'Music Has the Right to Children',
-        status: 'Official',
-        date: '1998-04-20',
-        country: 'GB',
-        barcode: '5021603064724',
-        packaging: 'Jewel Case',
-        score: '100',
-        'artist-credit': [{
-          name: 'Boards of Canada',
-          artist: {
-            id: 'mb-artist-1',
-            name: 'Boards of Canada',
-            'sort-name': 'Boards of Canada',
-          },
-        }],
-        'release-group': {
-          id: 'mb-rg-1',
-          'primary-type': 'Album',
-          'secondary-types': [],
-        },
-        'track-count': 17,
-        media: [{ position: 1 }],
-      }],
-    };
-  });
-  const service = createMusicBrainzSearchService({
-    musicBrainzClient: {
-      searchArtists: async () => ({ artists: [] }),
-      searchReleases,
-    },
-  });
-
-  const result = await service.searchReleases({
-    artist: 'Boards of Canada',
-    release: 'Music Has the Right to Children',
-    limit: '2',
-  });
-
-  assert.equal(searchReleases.mock.callCount(), 1);
-  assert.equal(result.query.artist, 'Boards of Canada');
-  assert.equal(result.query.release, 'Music Has the Right to Children');
-  assert.equal(result.limit, 2);
-  assert.equal(result.results[0].artistCredit, 'Boards of Canada');
-  assert.equal(result.results[0].releaseGroup.id, 'mb-rg-1');
-  assert.equal(result.results[0].trackCount, 17);
-  assert.equal(result.results[0].mediaCount, 1);
 });
 
 test('an album search asks for release groups, ranks them, and cuts to the limit', async (t) => {
@@ -198,7 +139,6 @@ test('createMusicBrainzSearchService validates before calling the provider clien
   const service = createMusicBrainzSearchService({
     musicBrainzClient: {
       searchArtists,
-      searchReleases: async () => ({ releases: [] }),
     },
   });
 
@@ -228,7 +168,6 @@ test('createMusicBrainzSearchService exposes a lightweight provider health probe
   const service = createMusicBrainzSearchService({
     musicBrainzClient: {
       searchArtists,
-      searchReleases: async () => ({ releases: [] }),
     },
     providerHealthRecorder,
   });
@@ -256,7 +195,6 @@ test('createMusicBrainzSearchService preserves provider failure details', async 
   const service = createMusicBrainzSearchService({
     musicBrainzClient: {
       searchArtists,
-      searchReleases: async () => ({ releases: [] }),
     },
     providerHealthRecorder,
   });
@@ -291,7 +229,6 @@ test('createMusicBrainzSearchService checkProviderHealth propagates errors for a
   const service = createMusicBrainzSearchService({
     musicBrainzClient: {
       searchArtists: async () => { throw providerError; },
-      searchReleases: async () => ({ releases: [] }),
     },
     providerHealthRecorder,
   });

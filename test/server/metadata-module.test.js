@@ -65,7 +65,6 @@ test('createMetadataModule exposes shared route dependencies from injected servi
   const musicBrainzSearchService = {
     searchAlbums: () => {},
     searchArtists: () => {},
-    searchReleases: () => {},
   };
   const similarArtistsService = {
     getSimilarArtists: () => {},
@@ -165,7 +164,6 @@ test('createMetadataModule exposes shared route dependencies from injected servi
     listAllMonitoredArtists: metadataSearchService.listAllMonitoredArtists,
     searchMusicBrainzAlbums: musicBrainzSearchService.searchAlbums,
     searchMusicBrainzArtists: musicBrainzSearchService.searchArtists,
-    searchMusicBrainzReleases: musicBrainzSearchService.searchReleases,
     getSimilarArtists: similarArtistsService.getSimilarArtists,
     getReleaseGroupTracklist: releaseGroupTracklistService.getReleaseGroupTracklist,
     markCanonicalRelease: forceCanonicalRelease,

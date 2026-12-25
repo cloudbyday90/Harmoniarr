@@ -211,7 +211,6 @@ function createMetadataRouteTestApp(overrides = {}) {
       searchLocalMetadataReleaseGroups: async ({ query, limit }) => ({ query, limit: Number(limit), results: [{ id: 'rg-1', title: query }] }),
       searchLocalMetadataReleases: async ({ query, limit }) => ({ query, limit: Number(limit), results: [{ id: 'release-1', title: query }] }),
       searchMusicBrainzArtists: async () => ({ results: [] }),
-      searchMusicBrainzReleases: async () => ({ results: [] }),
       getSimilarArtists: async () => ({ similar: [] }),
       getReleaseGroupTracklist: async () => ({
         release: null,

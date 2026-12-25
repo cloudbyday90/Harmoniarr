@@ -130,18 +130,21 @@ test('useGlobalSearch flatResults flattens grouped results into indexed list', a
     releases: [{ id: 'r1', title: 'Release 1', artistName: 'Artist 1', source: {} }],
   });
 
-  const { query, searchImmediate, flatResults } = setupComposable();
+  const { query, searchImmediate, flatResults, totalResultCount } = setupComposable();
 
   query.value = 'test query';
   await searchImmediate(query.value);
 
-  assert.equal(flatResults.value.count, 3);
+  assert.equal(flatResults.value.count, 4);
+  assert.equal(totalResultCount.value, 3, 'the "Search all music" row is not a result');
   assert.equal(flatResults.value.items[0].type, 'artist');
   assert.equal(flatResults.value.items[1].type, 'releaseGroup');
   assert.equal(flatResults.value.items[2].type, 'release');
   assert.equal(flatResults.value.items[0].flatIndex, 0);
   assert.equal(flatResults.value.items[1].flatIndex, 1);
   assert.equal(flatResults.value.items[2].flatIndex, 2);
+  assert.equal(flatResults.value.items[3].type, 'searchAll');
+  assert.equal(flatResults.value.items[3].item.query, 'test query');
 });
 
 test('useGlobalSearch hasAnyResults returns false when all result groups are empty', async (t) => {
@@ -193,28 +196,64 @@ test('useGlobalSearch keyboard navigation cycles through results', async (t) => 
   assert.equal(activeIndex.value, 1);
 
   handleKeydown({ key: 'ArrowDown', preventDefault: () => {} });
+  assert.equal(activeIndex.value, 2, 'the "Search all music" row comes last');
+
+  handleKeydown({ key: 'ArrowDown', preventDefault: () => {} });
   assert.equal(activeIndex.value, 0, 'wraps around to start');
 
   handleKeydown({ key: 'ArrowUp', preventDefault: () => {} });
-  assert.equal(activeIndex.value, 1, 'wraps around to end');
+  assert.equal(activeIndex.value, 2, 'wraps around to end');
 
   handleKeydown({ key: 'Home', preventDefault: () => {} });
   assert.equal(activeIndex.value, 0);
 
   handleKeydown({ key: 'End', preventDefault: () => {} });
-  assert.equal(activeIndex.value, 1);
+  assert.equal(activeIndex.value, 2);
 });
 
-test('useGlobalSearch does nothing on keydown when results are empty', async (t) => {
-  mockFetch();
+test('useGlobalSearch does nothing on keydown when the box is empty', () => {
+  const { query, activeIndex, handleKeydown } = setupComposable();
 
-  const { query, searchImmediate, activeIndex, handleKeydown } = setupComposable();
-
-  query.value = 'nonexistent';
-  await searchImmediate(query.value);
-
+  query.value = '  ';
   handleKeydown({ key: 'ArrowDown', preventDefault: () => {} });
   assert.equal(activeIndex.value, -1);
+});
+
+test('Enter with nothing picked searches all music for the typed words', async (t) => {
+  const push = t.mock.fn(async () => {});
+  const { query, handleEnter } = setupComposable({ router: { push } });
+
+  query.value = '  the bends ';
+  // Closing the top bar empties the box, which must not lose the words.
+  assert.equal(handleEnter({ close: () => { query.value = ''; } }), false);
+
+  assert.deepEqual(push.mock.calls.map((call) => call.arguments), [[{ name: 'search', query: { q: 'the bends' } }]]);
+});
+
+test('typing again forgets the picked result, so Enter searches for the new words', async (t) => {
+  mockFetch({ artists: [{ id: 'a1', name: 'Artist', source: {} }] });
+  const push = t.mock.fn(async () => {});
+  const { activeIndex, handleEnter, query, resetQuery, scheduleSearch, searchImmediate } = setupComposable({ router: { push } });
+
+  query.value = 'the';
+  await searchImmediate(query.value);
+  activeIndex.value = 0;
+  query.value = 'the bends';
+  scheduleSearch(query.value);
+  handleEnter();
+  resetQuery();
+
+  assert.deepEqual(push.mock.calls[0].arguments, [{ name: 'search', query: { q: 'the bends' } }]);
+});
+
+test('picking an edition searches for its title and artist', async (t) => {
+  const push = t.mock.fn(async () => {});
+  const { navigateToResult } = setupComposable({ router: { push } });
+
+  await navigateToResult({ type: 'release', item: { artistName: 'Radiohead', id: 'r1', title: 'The Bends' } });
+  await navigateToResult({ type: 'release', item: { id: 'r2', title: 'Untitled' } });
+
+  assert.deepEqual(push.mock.calls.map((call) => call.arguments[0].query.q), ['The Bends Radiohead', 'Untitled']);
 });
 
 test('useGlobalSearch handleEnter returns true when no result is active', async (t) => {

@@ -168,7 +168,6 @@ export const serverRouteInventory = Object.freeze([
   { method: 'GET', path: '/api/v1/metadata/musicbrainz/releases/:releaseId/local', access: 'authenticated', area: 'metadata', kind: 'read' },
   { method: 'GET', path: '/api/v1/metadata/musicbrainz/artists/search', access: 'authenticated', area: 'metadata', kind: 'read' },
   { method: 'GET', path: '/api/v1/metadata/musicbrainz/albums/search', access: 'authenticated', area: 'metadata', kind: 'read' },
-  { method: 'GET', path: '/api/v1/metadata/musicbrainz/releases/search', access: 'authenticated', area: 'metadata', kind: 'read' },
   { method: 'GET', path: '/api/v1/metadata/musicbrainz/artists/:artistId/release-groups', access: 'authenticated', area: 'metadata', kind: 'read' },
   { method: 'GET', path: '/api/v1/metadata/musicbrainz/release-groups/:releaseGroupId/releases', access: 'authenticated', area: 'metadata', kind: 'read' },
   { method: 'GET', path: '/api/v1/metadata/musicbrainz/release-groups/:releaseGroupId/tracklist', access: 'authenticated', area: 'metadata', kind: 'read' },

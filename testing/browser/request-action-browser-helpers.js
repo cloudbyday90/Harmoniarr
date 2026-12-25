@@ -11,10 +11,10 @@ import { assertLocatorFocused } from './keyboard-accessibility-helpers.js';
 export async function searchCatalogReleases(page, baseUrl, query) {
   await page.goto(`${baseUrl}/app/search`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { exact: true, name: 'Search' }).waitFor();
-  await page.getByLabel('Search for an artist or release').fill(query);
+  await page.getByLabel('Search for an artist or album').fill(query);
   await page.getByRole('button', { name: 'Search' }).click();
 
-  const releasesList = page.getByRole('list', { name: 'Release search results' });
+  const releasesList = page.getByRole('list', { name: 'Album search results' });
   await releasesList.getByText('Music Has the Right to Children').waitFor();
   return releasesList;
 }

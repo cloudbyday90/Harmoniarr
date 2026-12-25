@@ -222,19 +222,6 @@ export function createMusicBrainzClient({
     });
   }
 
-  async function searchReleases({ query, limit = 10, offset = 0, dismax = false, signal = null }) {
-    return requestJson('release', {
-      operation: 'release search',
-      signal,
-      query: {
-        query,
-        limit,
-        offset,
-        dismax: dismax ? 'true' : null,
-      },
-    });
-  }
-
   async function searchReleaseGroups({ query, limit = 10, offset = 0, dismax = false, signal = null }) {
     return requestJson('release-group', {
       operation: 'release-group search',
@@ -297,6 +284,5 @@ export function createMusicBrainzClient({
     lookupRelease,
     searchArtists,
     searchReleaseGroups,
-    searchReleases,
   };
 }

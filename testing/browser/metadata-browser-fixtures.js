@@ -75,41 +75,35 @@ const aphexTwinArtist = {
   type: 'Person',
 };
 
-const musicHasTheRightToChildren = {
-  artistCredit: 'Boards of Canada',
-  date: '1998-04-20',
-  id: 'mb-release-mhtrtc',
-  releaseGroup: {
-    id: 'mb-rg-mhtrtc',
-    primaryType: 'Album',
-  },
-  status: 'Official',
-  title: 'Music Has the Right to Children',
+const radioheadArtist = {
+  country: 'GB',
+  disambiguation: 'Rock band',
+  id: 'mb-artist-radiohead',
+  name: 'Radiohead',
+  type: 'Group',
 };
 
-const amberReleaseResult = {
-  artistCredit: 'Autechre',
-  date: '1994-11-07',
-  id: 'mb-release-amber',
-  releaseGroup: {
-    id: 'mb-rg-amber',
-    primaryType: 'Album',
-  },
-  status: 'Official',
-  title: 'Amber',
-};
+function buildAlbumSearchResult(artistCredit, title, date, releaseGroupId) {
+  return {
+    artist: null,
+    artistCredit,
+    date,
+    editionCount: 1,
+    releaseGroup: { id: releaseGroupId, primaryType: 'Album', secondaryTypes: [] },
+    releaseGroupId,
+    sourceProvider: 'musicbrainz',
+    title,
+  };
+}
 
-const selectedAmbientWorksReleaseResult = {
-  artistCredit: 'Aphex Twin',
-  date: '1992-02-12',
-  id: 'mb-release-saw-85-92',
-  releaseGroup: {
-    id: 'mb-rg-saw-85-92',
-    primaryType: 'Album',
-  },
-  status: 'Official',
-  title: 'Selected Ambient Works 85-92',
-};
+const musicHasTheRightToChildren = buildAlbumSearchResult(
+  'Boards of Canada', 'Music Has the Right to Children', '1998-04-20', 'mb-rg-mhtrtc',
+);
+const amber = buildAlbumSearchResult('Autechre', 'Amber', '1994-11-07', 'mb-rg-amber');
+const selectedAmbientWorks = buildAlbumSearchResult(
+  'Aphex Twin', 'Selected Ambient Works 85-92', '1992-02-12', 'mb-rg-saw-85-92',
+);
+const theBends = buildAlbumSearchResult('Radiohead', 'The Bends', '1995-03-13', 'mb-rg-the-bends');
 
 const musicHasTheRightToChildrenRelease = {
   country: 'GB',
@@ -312,9 +306,11 @@ const metadataFixture = {
   artistDetailCacheSampleCatalog,
   artistDetailCacheSampleSearchQuery,
   artistSearchResults: {
+    'albums unavailable once': [autechreArtist],
     'boards of canada': [boardsOfCanadaArtist],
     'fixture electronic': [boardsOfCanadaArtist, autechreArtist, aphexTwinArtist, tychoArtist],
     'music has the right to children': [boardsOfCanadaArtist],
+    'the bends': [radioheadArtist],
   },
   artworkResponses: {
     [buildArtworkKey('musicbrainz_artist', boardsOfCanadaArtist.id, 'artist_background')]: {
@@ -447,15 +443,16 @@ const metadataFixture = {
     [aphexTwinArtist.id]: { similar: [] },
     [tychoArtist.id]: { similar: [] },
   },
-  releaseSearchResults: {
+  albumSearchDelays: { 'slow search': 1_000 },
+  albumSearchResults: {
+    'albums unavailable once': [amber],
     'boards of canada': [musicHasTheRightToChildren],
-    'fixture electronic': [
-      musicHasTheRightToChildren,
-      amberReleaseResult,
-      selectedAmbientWorksReleaseResult,
-    ],
+    'fixture electronic': [musicHasTheRightToChildren, amber, selectedAmbientWorks],
     'music has the right to children': [musicHasTheRightToChildren],
+    'slow search': [musicHasTheRightToChildren],
+    'the bends': [theBends],
   },
+  albumSearchesFailingOnce: ['albums unavailable once'],
   users: [
     {
       id: 'fixture-admin-user',
@@ -916,6 +913,7 @@ export async function installMetadataBrowserFixtures(browserContext, {
     const originalFetch = globalThis.fetch.bind(globalThis);
     const fixtureStateStorageKey = 'harmoniarr:metadata-browser-fixture-state:v1';
     const state = loadFixtureState();
+    const albumSearchesFailingOnce = new Set(fixture.albumSearchesFailingOnce);
 
     async function delayFixtureResponse(delayMs, input, init) {
       if (delayMs <= 0) {
@@ -2809,20 +2807,17 @@ export async function installMetadataBrowserFixtures(browserContext, {
         });
       }
 
-      if (method === 'GET' && path === '/api/v1/metadata/musicbrainz/releases/search') {
-        const normalized = normalizeSearchKey(
-          url.searchParams.get('artist') ?? url.searchParams.get('release'),
-        );
-        const results = fixture.releaseSearchResults[normalized] ?? [];
+      if (method === 'GET' && path === '/api/v1/metadata/musicbrainz/albums/search') {
+        const normalized = normalizeSearchKey(url.searchParams.get('q'));
+        await delayFixtureResponse(fixture.albumSearchDelays[normalized] ?? 0, input, init);
+        if (albumSearchesFailingOnce.delete(normalized)) {
+          return buildJsonResponse({ error: { code: 'musicbrainz_unavailable', message: 'MusicBrainz is busy.' }, ok: false }, 503);
+        }
+        const results = fixture.albumSearchResults[normalized] ?? [];
         return buildJsonResponse({
           ok: true,
           provider: 'musicbrainz',
-          search: {
-            limit: 20,
-            offset: 0,
-            results,
-            total: results.length,
-          },
+          search: { limit: 24, query: normalized, results, total: results.length },
         });
       }
 

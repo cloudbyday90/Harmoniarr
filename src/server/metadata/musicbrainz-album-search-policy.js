@@ -12,7 +12,7 @@ const MAX_WORDS = 12;
 // number of editions lifts them into the results MusicBrainz returns.
 const BOOSTS = 'status:official primarytype:album^2 releases:[3 TO *]^4 releases:[10 TO *]^8';
 
-export function quoteLucene(value) {
+function quoteLucene(value) {
   return `"${value.replace(/([-+!(){}[\]^"~*?:\\/]|&&|\|\|)/g, '\\$1')}"`;
 }
 

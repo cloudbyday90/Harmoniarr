@@ -2,71 +2,141 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { useSearchMusicWorkflow } from '../../src/client/composables/useSearchMusicWorkflow.js';
 
-test('useSearchMusicWorkflow trims the query, populates results, and resolves shared artwork requests', async (t) => {
-  const resolveArtworkFn = t.mock.fn(async () => {});
-  const searchArtists = t.mock.fn(async ({ query, limit }) => ({
-    search: {
-      results: [{ id: 'artist-1', name: query, limit }],
-    },
-  }));
-  const searchReleases = t.mock.fn(async ({ artist, release, limit }) => ({
-    search: {
-      results: [{
-        artistCredit: [{ artist: { name: artist } }],
-        id: 'release-1',
-        releaseGroup: { id: 'rg-1' },
-        title: release,
-      }],
-    },
-  }));
+const artist = { id: 'artist-1', name: 'Radiohead' };
+const album = { artistCredit: 'Radiohead', releaseGroup: { id: 'rg-1' }, releaseGroupId: 'rg-1', title: 'The Bends' };
+const found = (...results) => ({ search: { results } });
 
+function deferred() {
+  let settle;
+  const promise = new Promise((resolve, reject) => { settle = { reject, resolve }; });
+  return { promise, ...settle };
+}
+
+test('a search asks once for artists and once for albums, and looks up their covers', async (t) => {
+  const resolveArtworkFn = t.mock.fn(async () => {});
+  const searchAlbums = t.mock.fn(async () => found(album));
+  const searchArtists = t.mock.fn(async () => found(artist));
+  const workflow = useSearchMusicWorkflow({ resolveArtworkFn, searchAlbums, searchArtists });
+
+  const running = workflow.runMusicSearch('  radiohead  ');
+  assert.equal(workflow.isMusicSearching.value, true);
+  await running;
+
+  assert.equal(searchArtists.mock.callCount(), 1);
+  assert.equal(searchAlbums.mock.callCount(), 1);
+  const { signal: artistSignal, ...artistOptions } = searchArtists.mock.calls[0].arguments[0];
+  const { signal: albumSignal, ...albumOptions } = searchAlbums.mock.calls[0].arguments[0];
+  assert.deepEqual(artistOptions, { limit: 10, query: 'radiohead' });
+  assert.deepEqual(albumOptions, { limit: 24, query: 'radiohead' });
+  assert.ok(artistSignal instanceof AbortSignal);
+  assert.equal(artistSignal, albumSignal);
+
+  assert.deepEqual(workflow.musicArtistResults.value, [artist]);
+  assert.deepEqual(workflow.musicAlbumResults.value, [album]);
+  assert.equal(workflow.hasMusicSearched.value, true);
+  assert.equal(workflow.isMusicSearching.value, false);
+  assert.equal(workflow.hasMusicResults.value, true);
+  assert.equal(workflow.hasMissingResults.value, false);
+  assert.deepEqual(resolveArtworkFn.mock.calls.map((call) => call.arguments[0]), [[
+    { artworkRole: 'artist_thumbnail', ownerId: 'artist-1', ownerType: 'musicbrainz_artist' },
+    { artworkRole: 'cover_front', ownerId: 'rg-1', ownerType: 'musicbrainz_release_group' },
+  ]]);
+});
+
+test('an empty search asks nothing and goes back to the start', async (t) => {
+  const searchAlbums = t.mock.fn(async () => found(album));
+  const searchArtists = t.mock.fn(async () => found(artist));
+  const workflow = useSearchMusicWorkflow({ searchAlbums, searchArtists });
+
+  await workflow.runMusicSearch('radiohead');
+  await workflow.runMusicSearch('   ');
+
+  assert.equal(searchArtists.mock.callCount(), 1);
+  assert.equal(searchAlbums.mock.callCount(), 1);
+  assert.equal(workflow.hasMusicSearched.value, false);
+  assert.equal(workflow.isMusicSearching.value, false);
+  assert.equal(workflow.hasMusicResults.value, false);
+});
+
+for (const [name, failing, shown] of [
+  ['albums stay when the artist search fails', 'searchArtists', 'musicAlbumResults'],
+  ['artists stay when the album search fails', 'searchAlbums', 'musicArtistResults'],
+]) {
+  test(name, async () => {
+    const workflow = useSearchMusicWorkflow({
+      searchAlbums: async () => found(album),
+      searchArtists: async () => found(artist),
+      [failing]: async () => { throw new Error('busy'); },
+    });
+
+    await workflow.runMusicSearch('radiohead');
+
+    assert.equal(workflow[shown].value.length, 1);
+    assert.equal(workflow.hasMissingResults.value, true);
+    assert.equal(workflow.musicSearchError.value, '');
+    assert.equal(workflow.isMusicSearching.value, false);
+  });
+}
+
+test('the error shows when both searches fail, and the next search clears it', async () => {
+  let isBroken = true;
+  const answer = (item) => async () => {
+    if (isBroken) throw new Error('search exploded');
+    return found(item);
+  };
+  const workflow = useSearchMusicWorkflow({ searchAlbums: answer(album), searchArtists: answer(artist) });
+
+  await workflow.runMusicSearch('radiohead');
+  assert.equal(workflow.musicSearchError.value, 'search exploded');
+  assert.equal(workflow.hasMissingResults.value, false);
+  assert.equal(workflow.hasMusicResults.value, false);
+  assert.equal(workflow.isMusicSearching.value, false);
+
+  isBroken = false;
+  await workflow.runMusicSearch('radiohead');
+  assert.equal(workflow.musicSearchError.value, '');
+  assert.equal(workflow.hasMusicResults.value, true);
+});
+
+test('only the newest search may set results', async (t) => {
+  const slow = deferred();
+  const resolveArtworkFn = t.mock.fn(async () => {});
+  const signals = [];
   const workflow = useSearchMusicWorkflow({
     resolveArtworkFn,
-    searchArtists,
-    searchReleases,
-  });
-
-  workflow.musicQuery.value = '  Radiohead  ';
-  await workflow.runMusicSearch();
-
-  assert.deepEqual(searchArtists.mock.calls[0].arguments, [{ query: 'Radiohead', limit: 10 }]);
-  assert.deepEqual(searchReleases.mock.calls[0].arguments, [{ artist: 'Radiohead', release: 'Radiohead', limit: 20 }]);
-  assert.equal(workflow.hasMusicSearched.value, true);
-  assert.equal(workflow.isMusicSearching.value, false);
-  assert.equal(workflow.musicResultCount.value, 2);
-  assert.equal(workflow.hasMusicResults.value, true);
-  assert.equal(resolveArtworkFn.mock.callCount(), 1);
-  assert.equal(resolveArtworkFn.mock.calls[0].arguments[0].length, 3);
-});
-
-test('useSearchMusicWorkflow skips blank queries', async (t) => {
-  const searchArtists = t.mock.fn();
-  const workflow = useSearchMusicWorkflow({ searchArtists });
-
-  workflow.musicQuery.value = '   ';
-  await workflow.runMusicSearch();
-
-  assert.equal(searchArtists.mock.callCount(), 0);
-  assert.equal(workflow.hasMusicSearched.value, false);
-});
-
-test('useSearchMusicWorkflow captures failures and clears stale results', async () => {
-  const workflow = useSearchMusicWorkflow({
-    searchArtists: async () => {
-      throw new Error('search exploded');
+    searchAlbums: ({ query }) => (query === 'slow' ? slow.promise : Promise.resolve(found(album))),
+    searchArtists: async ({ signal }) => {
+      signals.push(signal);
+      return found();
     },
-    searchReleases: async () => ({ search: { results: [{ id: 'ignored-release' }] } }),
   });
 
-  workflow.musicArtistResults.value = [{ id: 'artist-1' }];
-  workflow.musicReleaseResults.value = [{ id: 'release-1' }];
-  workflow.musicQuery.value = 'Boards of Canada';
+  const first = workflow.runMusicSearch('slow');
+  await workflow.runMusicSearch('the bends');
+  assert.deepEqual(signals.map((signal) => signal.aborted), [true, false]);
 
-  await workflow.runMusicSearch();
+  slow.resolve(found({ ...album, title: 'Too late' }));
+  await first;
 
-  assert.equal(workflow.hasMusicSearched.value, true);
+  assert.deepEqual(workflow.musicAlbumResults.value, [album]);
   assert.equal(workflow.isMusicSearching.value, false);
-  assert.equal(workflow.musicSearchError.value, 'search exploded');
-  assert.deepEqual(workflow.musicArtistResults.value, []);
-  assert.deepEqual(workflow.musicReleaseResults.value, []);
+  assert.equal(resolveArtworkFn.mock.callCount(), 1);
+});
+
+test('emptying the box stops a search that is still running', async () => {
+  const slow = deferred();
+  const workflow = useSearchMusicWorkflow({
+    searchAlbums: () => slow.promise,
+    searchArtists: async () => found(artist),
+  });
+
+  const running = workflow.runMusicSearch('slow');
+  await workflow.runMusicSearch('');
+  slow.reject(new Error('stopped'));
+  await running;
+
+  assert.equal(workflow.hasMusicSearched.value, false);
+  assert.equal(workflow.isMusicSearching.value, false);
+  assert.equal(workflow.musicSearchError.value, '');
+  assert.equal(workflow.hasMusicResults.value, false);
 });

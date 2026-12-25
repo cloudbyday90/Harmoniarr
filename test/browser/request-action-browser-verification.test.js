@@ -116,7 +116,8 @@ suite('Request action browser verification', () => {
       let fixtureState = await readMetadataBrowserFixtureState(page);
       assert.equal(fixtureState.mediaRequests.length, 1);
       assert.equal(fixtureState.mediaRequests[0].releaseTitle, 'Music Has the Right to Children');
-      assert.equal(fixtureState.mediaRequests[0].musicbrainzReleaseId, 'mb-release-mhtrtc');
+      assert.equal(fixtureState.mediaRequests[0].musicbrainzReleaseId, null);
+      assert.equal(fixtureState.mediaRequests[0].releaseGroupId, 'mb-rg-mhtrtc');
       assert.equal(fixtureState.mediaRequests[0].requestedForUserId, 'fixture-listener-user');
       assert.equal(fixtureState.mediaRequests[0].linked, false);
 

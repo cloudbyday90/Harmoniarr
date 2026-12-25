@@ -85,7 +85,7 @@ suite('Request failure and retry-state browser verification', () => {
         code: 'fixture_request_failed',
         message: 'Fixture request failed. Try again.',
         releaseTitle: 'Music Has the Right to Children',
-        requestKey: 'release:mb-release-mhtrtc',
+        requestKey: 'release-group:mb-rg-mhtrtc',
         status: 503,
       });
       let fixtureState = await readMetadataBrowserFixtureState(page);
@@ -125,7 +125,7 @@ suite('Request failure and retry-state browser verification', () => {
       assert.equal(fixtureState.mediaRequests[0].requestedForUserId, 'fixture-listener-user');
       assert.equal(fixtureState.mediaRequests[0].linked, false);
 
-      await markMetadataReleaseRequestLinked(page, 'release:mb-release-amber');
+      await markMetadataReleaseRequestLinked(page, 'release-group:mb-rg-amber');
       const linkedDialog = await openRequestConfirmationFromCard(page, releasesList, 'Amber');
       const linkedConfirmButton = linkedDialog.getByRole('button', { name: 'Confirm request' });
       await linkedConfirmButton.press('Enter');

@@ -33,7 +33,7 @@ let browserRuntime;
 let runtimeUnavailableReason = null;
 
 async function submitCatalogSearch(page, query) {
-  await page.getByLabel('Search for an artist or release').fill(query);
+  await page.getByLabel('Search for an artist or album').fill(query);
   await page.getByRole('button', { name: 'Search' }).click();
 }
 
@@ -99,7 +99,7 @@ suite('platform card-grid browser keyboard roving coverage', () => {
     });
   });
 
-  test('Search artist and release grids expose roving keyboard focus and skip inactive actions', {
+  test('Search artist and album grids expose roving keyboard focus and skip inactive actions', {
     timeout: integrationRuntimeConfig.scenarioTimeoutMs,
   }, async (t) => {
     if (runtimeUnavailableReason) {
@@ -115,7 +115,7 @@ suite('platform card-grid browser keyboard roving coverage', () => {
 
       await submitCatalogSearch(page, 'fixture electronic');
       await page.getByRole('heading', { name: 'Artists' }).waitFor();
-      await page.getByRole('heading', { name: 'Releases' }).waitFor();
+      await page.getByRole('heading', { name: 'Albums' }).waitFor();
 
       const artistList = page.getByRole('list', { name: 'Artist search results' });
       await assertRovingGridMovement({
@@ -125,17 +125,17 @@ suite('platform card-grid browser keyboard roving coverage', () => {
       });
       await assertInactiveCardActionsManaged(artistList);
 
-      const releaseList = page.getByRole('list', { name: 'Release search results' });
+      const albumList = page.getByRole('list', { name: 'Album search results' });
       await assertRovingGridMovement({
         expectedCount: 3,
-        list: releaseList,
+        list: albumList,
         page,
       });
-      await assertInactiveCardActionsManaged(releaseList);
+      await assertInactiveCardActionsManaged(albumList);
 
       const artistCells = artistList.locator(cardCellSelector);
       const activeArtistAction = artistList.locator(cardActionSelector).first();
-      const releaseCells = releaseList.locator(cardCellSelector);
+      const albumCells = albumList.locator(cardCellSelector);
 
       await page.getByRole('button', { name: 'Search' }).focus();
       await page.keyboard.press('Tab');
@@ -143,7 +143,7 @@ suite('platform card-grid browser keyboard roving coverage', () => {
       await page.keyboard.press('Tab');
       await assertLocatorFocused(activeArtistAction, 'Tab should move from the active artist card to its action');
       await page.keyboard.press('Tab');
-      await assertLocatorFocused(releaseCells.nth(0), 'Tab should skip inactive artist actions and enter the release grid');
+      await assertLocatorFocused(albumCells.nth(0), 'Tab should skip inactive artist actions and enter the album grid');
     }, {
       scenarioName: 'search_card_grid_keyboard_roving',
     });

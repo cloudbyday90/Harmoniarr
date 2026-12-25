@@ -193,7 +193,6 @@ function collectRegisteredRoutes() {
     listOperatorMonitoredArtistProjections: asyncNoopResult({ results: [] }),
     searchMusicBrainzArtists: asyncNoopResult({}),
     searchMusicBrainzAlbums: asyncNoopResult({}),
-    searchMusicBrainzReleases: asyncNoopResult({}),
     getSimilarArtists: asyncNoopResult({ similar: [] }),
     getReleaseGroupTracklist: asyncNoopResult({}),
     markCanonicalRelease: asyncNoopResult({}),

@@ -23,7 +23,6 @@ import {
   buildNetworkSearchStateLabel,
   buildNetworkStatusLabel,
   buildNetworkStatusTone,
-  buildSearchPreSearchBody,
   formatBytes,
   formatFileCountLabel,
   formatMusicSearchError,
@@ -274,20 +273,6 @@ test('buildNetworkSearchStateLabel does not expose slskd enum names verbatim', (
   // 'InProgress' is an internal slskd enum — should map, not pass through raw
   const result = buildNetworkSearchStateLabel('InProgress');
   assert.notEqual(result, 'InProgress');
-});
-
-// ── buildSearchPreSearchBody ──────────────────────────────────────────────────
-
-test('buildSearchPreSearchBody returns a non-empty string', () => {
-  assert.ok(buildSearchPreSearchBody().length > 0);
-});
-
-test('buildSearchPreSearchBody does not say "monitor"', () => {
-  assert.ok(!buildSearchPreSearchBody().toLowerCase().includes('monitor'));
-});
-
-test('buildSearchPreSearchBody is stable across calls', () => {
-  assert.equal(buildSearchPreSearchBody(), buildSearchPreSearchBody());
 });
 
 // ── buildNetworkNoResultsBody ─────────────────────────────────────────────────

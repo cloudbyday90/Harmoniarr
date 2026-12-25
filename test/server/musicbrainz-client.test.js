@@ -145,10 +145,10 @@ test('MusicBrainz client exposes throttling details when retries are exhausted',
   });
 
   await assert.rejects(
-    () => client.searchReleases({ query: 'release:"Amber"', limit: 1 }),
+    () => client.searchReleaseGroups({ query: 'releasegroup:"Amber"', limit: 1 }),
     (error) => {
       assert.equal(error.code, 'musicbrainz_unavailable');
-      assert.equal(error.message, 'MusicBrainz release search request failed with status 429');
+      assert.equal(error.message, 'MusicBrainz release-group search request failed with status 429');
       assert.equal(error.details.attempts, 1);
       assert.equal(error.details.maxRetries, 0);
       assert.equal(error.details.retryable, true);

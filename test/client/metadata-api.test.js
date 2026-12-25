@@ -25,7 +25,7 @@ import {
   searchLocalMetadataReleaseGroups,
   searchLocalMetadataReleases,
   searchMusicBrainzArtists,
-  searchMusicBrainzReleases,
+  searchMusicBrainzAlbums,
   saveOperatorArtistDraft,
   selectOperatorArtistReleaseEditionManually,
   startMetadataArtistRefresh,
@@ -129,15 +129,15 @@ test('metadata-api searchMusicBrainzArtists sends query params', async (t) => {
   assert.ok(url.includes('limit=10'));
 });
 
-test('metadata-api searchMusicBrainzReleases sends artist and release params', async (t) => {
+test('metadata-api searchMusicBrainzAlbums sends the typed words', async (t) => {
   globalThis.document = { cookie: '' };
   globalThis.fetch = t.mock.fn(async () => createJsonResponse());
 
-  await searchMusicBrainzReleases({ artist: 'daft punk', release: 'discovery' });
+  await searchMusicBrainzAlbums({ query: 'daft punk & more', limit: 24 });
 
-  const url = globalThis.fetch.mock.calls[0].arguments[0];
-  assert.ok(url.includes('artist=daft'));
-  assert.ok(url.includes('release=discovery'));
+  const url = new URL(globalThis.fetch.mock.calls[0].arguments[0], 'http://localhost');
+  assert.equal(url.pathname, '/api/v1/metadata/musicbrainz/albums/search');
+  assert.deepEqual(Object.fromEntries(url.searchParams), { limit: '24', q: 'daft punk & more' });
 });
 
 test('metadata-api fetchSimilarArtists encodes artistId', async (t) => {
