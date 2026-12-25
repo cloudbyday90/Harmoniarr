@@ -181,6 +181,80 @@ suite('Missing Music worklist browser acceptance', () => {
     });
   });
 
+  test('opens with the list, and keeps the library summary closed below it', {
+    timeout: integrationRuntimeConfig.scenarioTimeoutMs,
+  }, async (t) => {
+    if (runtimeUnavailableReason) {
+      t.skip(runtimeUnavailableReason);
+      return;
+    }
+
+    await browserRuntime.runScenario(async ({ baseUrl, browserContext, page }) => {
+      let monitoredArtists = 3;
+      let hasSummary = false;
+      await installMissingMusicDecisionFixture(browserContext, []);
+      const answer = (route, payload) => (hasSummary
+        ? route.fulfill({ json: { ok: true, ...payload } })
+        : route.fulfill({ json: { error: { message: 'The summary is not available.' } }, status: 503 }));
+      await browserContext.route('**/api/v1/library/wanted-summary', (route) => answer(route, {
+        lastReconciledAt: '2026-08-26T16:00:00.000Z',
+        monitoredArtistCount: monitoredArtists,
+        releaseCounts: { missing: 5, partial: 2, totalWanted: 7 },
+        summary: { message: 'Seven releases are still wanted.', status: 'attention' },
+      }));
+      await browserContext.route('**/api/v1/library/reconciliation-summary', (route) => answer(route, {
+        fileCounts: { observed: 40 },
+        lastReconciledAt: '2026-08-26T16:00:00.000Z',
+        releaseCounts: { complete: 9 },
+        summary: { message: 'Done.', status: 'healthy' },
+      }));
+      await bootstrapAdminThroughUi(page, { baseUrl });
+
+      const decisions = page.getByRole('list', { name: 'Missing Music release decisions' });
+      const summary = page.locator('summary').filter({ hasText: 'Library summary' });
+      const count = (label) => page.locator('.hx-stat-card')
+        .filter({ has: page.locator('.hx-stat-label', { hasText: label }) }).locator('.hx-stat-value');
+
+      await page.goto(`${baseUrl}/app/missing`, { waitUntil: 'domcontentloaded' });
+      await decisions.waitFor();
+      await page.getByText('No wanted data yet', { exact: true }).waitFor();
+      const problem = page.getByText('The summary is not available.');
+      assert.ok((await problem.boundingBox()).y < (await decisions.boundingBox()).y, 'A load error stays at the top');
+      assert.equal(await summary.count(), 0, 'An empty summary has nothing to open');
+
+      hasSummary = true;
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await decisions.waitFor();
+      await summary.waitFor();
+      assert.ok((await decisions.boundingBox()).y < (await summary.boundingBox()).y);
+      assert.equal(await count('Monitored artists').isVisible(), false);
+      assert.equal(await page.getByRole('heading', { name: 'Library coverage' }).count(), 0);
+      assert.equal(await page.getByRole('heading', { name: 'Reconciliation' }).count(), 0);
+
+      await summary.focus();
+      await summary.press('Enter');
+      await page.getByRole('heading', { name: 'Library coverage' }).waitFor();
+      await page.getByRole('heading', { name: 'Reconciliation' }).waitFor();
+      assert.deepEqual(
+        await Promise.all(['Monitored artists', 'Selected releases', 'Not in library', 'Some tracks missing']
+          .map((label) => count(label).textContent())),
+        ['3', '7', '5', '2'],
+      );
+
+      monitoredArtists = 4;
+      await page.locator('.hx-page-actions').getByRole('button', { exact: true, name: 'Refresh' }).click();
+      await count('Monitored artists').filter({ hasText: '4' }).waitFor();
+
+      await page.goto(`${baseUrl}/app/missing/wanted-amber`, { waitUntil: 'domcontentloaded' });
+      await decisions.waitFor();
+      const opened = page.locator('.missing-music-inspector');
+      await opened.waitFor();
+      assert.ok((await opened.boundingBox()).y < (await decisions.boundingBox()).y);
+      assert.ok((await decisions.boundingBox()).y < (await summary.boundingBox()).y);
+      await page.goto('about:blank');
+    }, { scenarioName: 'missing_music_list_first' });
+  });
+
   test('navigates sparse cursor pages by keyboard, retries failures, and resets filters', {
     timeout: integrationRuntimeConfig.scenarioTimeoutMs,
   }, async (t) => {

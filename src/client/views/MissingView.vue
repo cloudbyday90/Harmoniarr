@@ -67,6 +67,10 @@ const isRefreshing = computed(() =>
   || decisionWorklist.value?.busy,
 );
 
+const hasLibrarySummary = computed(() => Boolean(
+  wanted.libraryWantedSummary.value || reconciliation.libraryReconciliationSummary.value,
+));
+
 const statCards = computed(() =>
   buildMissingStatCards(
     wanted.monitoredArtistCount.value,
@@ -140,112 +144,109 @@ onBeforeUnmount(() => {
       </div>
     </article>
 
-    <section class="hx-stat-grid" v-if="isLoading && !wanted.libraryWantedSummary.value">
-      <article class="hx-stat-card" v-for="i in 4" :key="i">
-        <span class="hx-skeleton" data-size="sm" style="width: 60%"></span>
-        <span class="hx-skeleton" data-size="lg" style="width: 40%"></span>
-        <span class="hx-skeleton" data-size="sm" style="width: 75%"></span>
-      </article>
-    </section>
-
-    <section class="hx-stat-grid" v-if="wanted.libraryWantedSummary.value">
-      <article class="hx-stat-card" v-for="card in statCards" :key="card.label">
-        <span class="hx-stat-label">{{ card.label }}</span>
-        <span class="hx-stat-value">{{ card.value }}</span>
-        <span class="hx-stat-meta">{{ card.meta }}</span>
-      </article>
-    </section>
-
-    <article class="hx-card" v-if="wanted.summary.value">
-      <header class="hx-card-header">
-        <div>
-          <h2 class="hx-card-title">Library coverage</h2>
-          <p class="hx-card-subtitle">{{ formatLastReconciledAt(wanted.libraryWantedSummary.value?.lastReconciledAt) }}</p>
-        </div>
-        <div class="hx-card-actions">
-          <span
-            v-if="shouldShowMissingSummaryPill(wanted.summary.value.status)"
-            class="hx-pill"
-            :data-tone="getMissingSummaryTone(wanted.summary.value.status)"
-          >
-            {{ formatMissingSummaryStatus(wanted.summary.value.status) }}
-          </span>
-        </div>
-      </header>
-      <div class="hx-card-body">
-        <p>{{ wanted.summary.value.message }}</p>
-      </div>
-    </article>
-
     <MissingMusicDecisionInspector v-if="selectedDecisionId" :decision-id="selectedDecisionId" ref="decisionInspector" @changed="decisionWorklist?.refresh()" />
 
     <MissingMusicDecisionWorklist ref="decisionWorklist" />
 
-    <article class="hx-card" v-if="reconciliation.libraryReconciliationSummary.value">
-      <header class="hx-card-header">
-        <div>
-          <h2 class="hx-card-title">Reconciliation</h2>
-          <p class="hx-card-subtitle">
-            {{ formatLastReconciledAt(reconciliation.libraryReconciliationSummary.value?.lastReconciledAt) }}
-          </p>
-        </div>
-        <div class="hx-card-actions" v-if="reconciliation.summary.value && shouldShowMissingSummaryPill(reconciliation.summary.value.status)">
-          <span class="hx-pill" :data-tone="getMissingSummaryTone(reconciliation.summary.value.status)">
-            {{ formatMissingSummaryStatus(reconciliation.summary.value.status) }}
-          </span>
-        </div>
-      </header>
-      <div class="hx-card-body is-flush">
-        <div class="hx-table-scroll">
-          <table class="hx-table">
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th class="hx-table-num">Count</th>
-                <th>Notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Files observed</td>
-                <td class="hx-table-num">{{ reconciliation.fileCounts.value?.observed ?? 0 }}</td>
-                <td>Total files seen on disk</td>
-              </tr>
-              <tr>
-                <td>Files matched</td>
-                <td class="hx-table-num">{{ reconciliation.fileCounts.value?.matched ?? 0 }}</td>
-                <td>Linked to a known release</td>
-              </tr>
-              <tr>
-                <td>Files ambiguous</td>
-                <td class="hx-table-num">{{ reconciliation.fileCounts.value?.ambiguous ?? 0 }}</td>
-                <td>Multiple candidate matches</td>
-              </tr>
-              <tr>
-                <td>Files unmatched</td>
-                <td class="hx-table-num">{{ reconciliation.fileCounts.value?.unmatched ?? 0 }}</td>
-                <td>No match found</td>
-              </tr>
-              <tr>
-                <td>Releases complete</td>
-                <td class="hx-table-num">{{ reconciliation.releaseCounts.value?.complete ?? 0 }}</td>
-                <td>All tracks present</td>
-              </tr>
-              <tr>
-                <td>Releases partial</td>
-                <td class="hx-table-num">{{ reconciliation.releaseCounts.value?.partial ?? 0 }}</td>
-                <td>Some tracks missing</td>
-              </tr>
-              <tr>
-                <td>Releases duplicate</td>
-                <td class="hx-table-num">{{ reconciliation.releaseCounts.value?.duplicate ?? 0 }}</td>
-                <td>More than one acquired copy</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+    <details v-if="hasLibrarySummary" class="missing-music-summary">
+      <summary>Library summary</summary>
+      <div class="missing-music-summary__body">
+        <section class="hx-stat-grid" v-if="wanted.libraryWantedSummary.value">
+          <article class="hx-stat-card" v-for="card in statCards" :key="card.label">
+            <span class="hx-stat-label">{{ card.label }}</span>
+            <span class="hx-stat-value">{{ card.value }}</span>
+            <span class="hx-stat-meta">{{ card.meta }}</span>
+          </article>
+        </section>
+
+        <article class="hx-card" v-if="wanted.summary.value">
+          <header class="hx-card-header">
+            <div>
+              <h2 class="hx-card-title">Library coverage</h2>
+              <p class="hx-card-subtitle">{{ formatLastReconciledAt(wanted.libraryWantedSummary.value?.lastReconciledAt) }}</p>
+            </div>
+            <div class="hx-card-actions">
+              <span
+                v-if="shouldShowMissingSummaryPill(wanted.summary.value.status)"
+                class="hx-pill"
+                :data-tone="getMissingSummaryTone(wanted.summary.value.status)"
+              >
+                {{ formatMissingSummaryStatus(wanted.summary.value.status) }}
+              </span>
+            </div>
+          </header>
+          <div class="hx-card-body">
+            <p>{{ wanted.summary.value.message }}</p>
+          </div>
+        </article>
+
+        <article class="hx-card" v-if="reconciliation.libraryReconciliationSummary.value">
+          <header class="hx-card-header">
+            <div>
+              <h2 class="hx-card-title">Reconciliation</h2>
+              <p class="hx-card-subtitle">
+                {{ formatLastReconciledAt(reconciliation.libraryReconciliationSummary.value?.lastReconciledAt) }}
+              </p>
+            </div>
+            <div class="hx-card-actions" v-if="reconciliation.summary.value && shouldShowMissingSummaryPill(reconciliation.summary.value.status)">
+              <span class="hx-pill" :data-tone="getMissingSummaryTone(reconciliation.summary.value.status)">
+                {{ formatMissingSummaryStatus(reconciliation.summary.value.status) }}
+              </span>
+            </div>
+          </header>
+          <div class="hx-card-body is-flush">
+            <div class="hx-table-scroll">
+              <table class="hx-table">
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th class="hx-table-num">Count</th>
+                    <th>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Files observed</td>
+                    <td class="hx-table-num">{{ reconciliation.fileCounts.value?.observed ?? 0 }}</td>
+                    <td>Total files seen on disk</td>
+                  </tr>
+                  <tr>
+                    <td>Files matched</td>
+                    <td class="hx-table-num">{{ reconciliation.fileCounts.value?.matched ?? 0 }}</td>
+                    <td>Linked to a known release</td>
+                  </tr>
+                  <tr>
+                    <td>Files ambiguous</td>
+                    <td class="hx-table-num">{{ reconciliation.fileCounts.value?.ambiguous ?? 0 }}</td>
+                    <td>Multiple candidate matches</td>
+                  </tr>
+                  <tr>
+                    <td>Files unmatched</td>
+                    <td class="hx-table-num">{{ reconciliation.fileCounts.value?.unmatched ?? 0 }}</td>
+                    <td>No match found</td>
+                  </tr>
+                  <tr>
+                    <td>Releases complete</td>
+                    <td class="hx-table-num">{{ reconciliation.releaseCounts.value?.complete ?? 0 }}</td>
+                    <td>All tracks present</td>
+                  </tr>
+                  <tr>
+                    <td>Releases partial</td>
+                    <td class="hx-table-num">{{ reconciliation.releaseCounts.value?.partial ?? 0 }}</td>
+                    <td>Some tracks missing</td>
+                  </tr>
+                  <tr>
+                    <td>Releases duplicate</td>
+                    <td class="hx-table-num">{{ reconciliation.releaseCounts.value?.duplicate ?? 0 }}</td>
+                    <td>More than one acquired copy</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </article>
       </div>
-    </article>
+    </details>
 
     <article class="hx-card" v-if="!wanted.libraryWantedSummary.value && !isLoading">
       <div class="hx-card-body">
@@ -263,5 +264,24 @@ onBeforeUnmount(() => {
 .missing-music-page-title:focus {
   outline: 2px solid var(--hx-accent);
   outline-offset: 3px;
+}
+
+.missing-music-summary {
+  background: var(--hx-bg-surface);
+  border: 1px solid var(--hx-border-subtle);
+  border-radius: var(--hx-radius-sm);
+}
+
+.missing-music-summary > summary {
+  padding: var(--hx-space-3) var(--hx-space-4);
+  color: var(--hx-text-strong);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.missing-music-summary__body {
+  display: grid;
+  gap: var(--hx-space-4);
+  padding: 0 var(--hx-space-4) var(--hx-space-4);
 }
 </style>
