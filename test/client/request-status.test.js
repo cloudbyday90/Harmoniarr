@@ -19,132 +19,72 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  describeAlbumStatus,
+  describeRequestStatus,
   getComingSoonLabel,
-  getRequestStatusLabel,
-  getRequestStatusVariant,
+  getRequestStatusCode,
   isComingSoon,
-  normalizeRequestStatus,
 } from '../../src/client/lib/request-status.js';
 
 // ---------------------------------------------------------------------------
-// normalizeRequestStatus
+// getRequestStatusCode and describeRequestStatus
 // ---------------------------------------------------------------------------
 
-test('request-status normalizeRequestStatus lowercases and trims', () => {
-  assert.equal(normalizeRequestStatus('  NEEDS_FETCH  '), 'needs_fetch');
-  assert.equal(normalizeRequestStatus('Needs_Review'), 'needs_review');
-  assert.equal(normalizeRequestStatus('ALREADY_EXISTS'), 'already_exists');
+function buildRequest(requestState, code, extra = {}) {
+  return { requestKind: 'release', requestState, ...(code ? { fulfillmentStatus: { code } } : {}), ...extra };
+}
+
+for (const [requestState, codes, code, label, variant] of [
+  ['cancelled', ['cancelled', 'downloading', null], 'cancelled', 'Cancelled', 'muted'],
+  ['already_exists', ['already_available', 'failed', null], 'in_library', 'In library', 'success'],
+  ['needs_fetch', ['fulfilled', 'already_available'], 'in_library', 'In library', 'success'],
+  ['needs_fetch', ['downloading', 'import_pending'], 'downloading', 'Downloading', 'info'],
+  ['needs_fetch', ['under_review', 'failed'], 'needs_help', 'Needs help', 'warning'],
+  ['needs_review', ['under_review', null], 'needs_help', 'Needs help', 'warning'],
+  ['failed', ['failed', null], 'needs_help', 'Needs help', 'warning'],
+  ['needs_fetch', ['queued', null], 'requested', 'Requested', 'info'],
+]) {
+  test(`a ${requestState} request with ${codes.map((value) => value ?? 'no progress').join(', ')} says ${label}`, () => {
+    for (const fulfillmentCode of codes) {
+      const request = buildRequest(requestState, fulfillmentCode);
+      assert.equal(getRequestStatusCode(request), code);
+      assert.deepEqual(describeRequestStatus(request), { label, variant });
+    }
+  });
+}
+
+test('a request that waits for a decision still shows a download that is under way', () => {
+  assert.equal(describeRequestStatus(buildRequest('needs_review', 'downloading')).label, 'Downloading');
 });
 
-test('request-status normalizeRequestStatus returns empty string for non-string', () => {
-  assert.equal(normalizeRequestStatus(null), '');
-  assert.equal(normalizeRequestStatus(undefined), '');
-  assert.equal(normalizeRequestStatus(42), '');
+test('a missing request is described as requested instead of breaking the page', () => {
+  for (const request of [null, undefined, {}]) {
+    assert.deepEqual(describeRequestStatus(request), { label: 'Requested', variant: 'info' });
+  }
 });
 
-// ---------------------------------------------------------------------------
-// getRequestStatusLabel — known backend statuses
-// ---------------------------------------------------------------------------
+test('a pasted link keeps the label of its own steps', () => {
+  const pastedLink = (code, label, requestState = 'needs_fetch') => ({
+    fulfillmentStatus: { code, label }, requestKind: 'external_url', requestState,
+  });
 
-test('request-status getRequestStatusLabel maps needs_fetch to Searching', () => {
-  assert.equal(getRequestStatusLabel('needs_fetch'), 'Searching');
-});
-
-test('request-status getRequestStatusLabel maps needs_review to Under Review', () => {
-  assert.equal(getRequestStatusLabel('needs_review'), 'Under Review');
-});
-
-test('request-status getRequestStatusLabel maps already_exists to In Library', () => {
-  assert.equal(getRequestStatusLabel('already_exists'), 'In Library');
-});
-
-// ---------------------------------------------------------------------------
-// getRequestStatusLabel — tolerant future/legacy values
-// ---------------------------------------------------------------------------
-
-test('request-status getRequestStatusLabel maps pending to Pending', () => {
-  assert.equal(getRequestStatusLabel('pending'), 'Pending');
-});
-
-test('request-status getRequestStatusLabel maps fulfilled to Fulfilled', () => {
-  assert.equal(getRequestStatusLabel('fulfilled'), 'Fulfilled');
-});
-
-test('request-status getRequestStatusLabel maps completed to Fulfilled', () => {
-  assert.equal(getRequestStatusLabel('completed'), 'Fulfilled');
-});
-
-test('request-status getRequestStatusLabel maps failed to Failed', () => {
-  assert.equal(getRequestStatusLabel('failed'), 'Failed');
-});
-
-test('request-status getRequestStatusLabel maps cancelled to Cancelled', () => {
-  assert.equal(getRequestStatusLabel('cancelled'), 'Cancelled');
+  assert.deepEqual(describeRequestStatus(pastedLink('under_review', 'Ready for review')), { label: 'Ready for review', variant: 'info' });
+  assert.equal(getRequestStatusCode(pastedLink('under_review', 'Ready for review')), 'requested');
+  assert.equal(getRequestStatusCode(pastedLink('under_review', 'Needs review', 'needs_review')), 'requested');
+  assert.deepEqual(describeRequestStatus(pastedLink('failed', 'Link failed')), { label: 'Link failed', variant: 'warning' });
+  assert.deepEqual(describeRequestStatus(pastedLink('cancelled', 'Cancelled', 'cancelled')), { label: 'Cancelled', variant: 'muted' });
+  assert.equal(describeRequestStatus(pastedLink('queued')).label, 'Requested');
 });
 
 // ---------------------------------------------------------------------------
-// getRequestStatusLabel — unknown / missing statuses
+// describeAlbumStatus
 // ---------------------------------------------------------------------------
 
-test('request-status getRequestStatusLabel returns Unknown for unrecognised status', () => {
-  assert.equal(getRequestStatusLabel('mystery_status'), 'Unknown');
-});
-
-test('request-status getRequestStatusLabel returns Unknown for null', () => {
-  assert.equal(getRequestStatusLabel(null), 'Unknown');
-});
-
-test('request-status getRequestStatusLabel returns Unknown for undefined', () => {
-  assert.equal(getRequestStatusLabel(undefined), 'Unknown');
-});
-
-test('request-status getRequestStatusLabel returns Unknown for empty string', () => {
-  assert.equal(getRequestStatusLabel(''), 'Unknown');
-});
-
-test('request-status getRequestStatusLabel handles mixed-case input', () => {
-  assert.equal(getRequestStatusLabel('NEEDS_FETCH'), 'Searching');
-  assert.equal(getRequestStatusLabel('Already_Exists'), 'In Library');
-});
-
-// ---------------------------------------------------------------------------
-// getRequestStatusVariant — known backend statuses
-// ---------------------------------------------------------------------------
-
-test('request-status getRequestStatusVariant maps needs_fetch to info', () => {
-  assert.equal(getRequestStatusVariant('needs_fetch'), 'info');
-});
-
-test('request-status getRequestStatusVariant maps needs_review to warning', () => {
-  assert.equal(getRequestStatusVariant('needs_review'), 'warning');
-});
-
-test('request-status getRequestStatusVariant maps already_exists to success', () => {
-  assert.equal(getRequestStatusVariant('already_exists'), 'success');
-});
-
-test('request-status getRequestStatusVariant maps failed to danger', () => {
-  assert.equal(getRequestStatusVariant('failed'), 'danger');
-});
-
-test('request-status getRequestStatusVariant maps cancelled to muted', () => {
-  assert.equal(getRequestStatusVariant('cancelled'), 'muted');
-});
-
-// ---------------------------------------------------------------------------
-// getRequestStatusVariant — unknown / missing
-// ---------------------------------------------------------------------------
-
-test('request-status getRequestStatusVariant returns muted for unknown status', () => {
-  assert.equal(getRequestStatusVariant('unknown_value'), 'muted');
-});
-
-test('request-status getRequestStatusVariant returns muted for null', () => {
-  assert.equal(getRequestStatusVariant(null), 'muted');
-});
-
-test('request-status getRequestStatusVariant returns muted for undefined', () => {
-  assert.equal(getRequestStatusVariant(undefined), 'muted');
+test('album cards use the same words as My Requests', () => {
+  assert.deepEqual(describeAlbumStatus('requested'), { label: 'Requested', variant: 'info' });
+  assert.deepEqual(describeAlbumStatus('downloading'), { label: 'Downloading', variant: 'info' });
+  assert.deepEqual(describeAlbumStatus('in_library'), { label: 'In library', variant: 'success' });
+  for (const status of [null, undefined, '', 'mystery', 'toString']) assert.equal(describeAlbumStatus(status), null);
 });
 
 // ---------------------------------------------------------------------------

@@ -116,7 +116,7 @@ suite('Post-request My Requests refresh browser verification', () => {
       });
       await submittedRequest.waitFor();
       await requestsList.getByText('Release').waitFor();
-      await requestsList.getByText('Searching').waitFor();
+      await requestsList.getByLabel('Status: Requested').waitFor();
       assert.equal(await requestsList.getByText('No requests yet').count(), 0);
       assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join(' | ')}`);
 

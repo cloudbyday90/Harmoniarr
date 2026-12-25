@@ -61,6 +61,10 @@ suite('My Requests card-grid browser keyboard roving coverage', () => {
     }
 
     await browserRuntime.runScenario(async ({ baseUrl, browserContext, page }) => {
+      const coverRequests = new Set();
+      page.on('request', (request) => {
+        if (request.url().startsWith('https://coverartarchive.org/')) coverRequests.add(new URL(request.url()).pathname);
+      });
       await installMediaRequestBrowserFixtures(browserContext);
       await bootstrapAdminThroughUi(page, { baseUrl });
 
@@ -73,6 +77,18 @@ suite('My Requests card-grid browser keyboard roving coverage', () => {
       await requestsList.getByRole('link', { name: 'LP5 by Autechre' }).waitFor();
       await requestsList.getByRole('link', { name: 'Music Has the Right to Children by Boards of Canada' }).waitFor();
       await requestsList.getByRole('link', { name: 'Mezzanine by Massive Attack' }).waitFor();
+
+      for (const [name, status] of [
+        ['Kid A by Radiohead', 'In library'],
+        ['LP5 by Autechre', 'Downloading'],
+        ['Music Has the Right to Children by Boards of Canada', 'Requested'],
+        ['Mezzanine by Massive Attack', 'Needs help'],
+      ]) {
+        const pill = requestsList.getByRole('link', { name }).getByLabel(`Status: ${status}`);
+        assert.equal((await pill.textContent()).trim(), status);
+      }
+      assert.ok(coverRequests.has('/release/mb-release-kid-a/front'), `Unexpected covers: ${[...coverRequests].join(', ')}`);
+      assert.equal([...coverRequests].some((path) => path.includes('internal-')), false);
 
       await assertRovingGridMovement({
         cellSelector: requestCellSelector,
@@ -93,6 +109,12 @@ suite('My Requests card-grid browser keyboard roving coverage', () => {
         cellSelector: requestCellSelector,
         expected: ['0'],
       });
+
+      await page.getByRole('button', { name: 'Remove filter: Status Downloading' }).click();
+      await page.getByRole('button', { name: 'Filters' }).click();
+      await page.getByRole('button', { name: 'Needs help' }).click();
+      await requestsList.getByRole('link', { name: 'Mezzanine by Massive Attack' }).waitFor();
+      assert.equal(await requestsList.locator(requestCellSelector).count(), 1);
 
       await page.getByRole('button', { name: 'Clear all' }).click();
       await waitForRovingTabindexes(page, requestsList, {

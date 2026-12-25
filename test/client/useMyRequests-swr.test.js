@@ -38,6 +38,28 @@ describe('useMyRequests SWR polling', () => {
     }
   });
 
+  test('a request whose results are being judged keeps refreshing, so its label cannot stick', async () => {
+    const { useMyRequests } = await import('../../src/client/composables/useMyRequests.js');
+    let refreshed;
+    const secondLoad = new Promise((resolve) => { refreshed = resolve; });
+    let loads = 0;
+    const { loadRequests, destroy } = useMyRequests({
+      fetchRequests: async () => {
+        loads += 1;
+        if (loads === 2) refreshed(true);
+        return { mediaRequests: [makeRequest('under_review')] };
+      },
+      pollIntervalMs: 5,
+    });
+
+    try {
+      await loadRequests();
+      assert.equal(await Promise.race([secondLoad, new Promise((resolve) => { setTimeout(resolve, 1000, false); })]), true);
+    } finally {
+      destroy();
+    }
+  });
+
   test('pollIntervalMs=0 does not schedule polling', async () => {
     const { useMyRequests } = await import('../../src/client/composables/useMyRequests.js');
 

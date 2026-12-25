@@ -26,7 +26,8 @@ import { useGridState } from '../composables/useGridState.js';
 import { useArtworkGridRoving } from '../composables/useArtworkGridRoving.js';
 import { useMyRequestNotifications } from '../composables/useMyRequestNotifications.js';
 import { useMyRequests } from '../composables/useMyRequests.js';
-import { getMyRequestFilterStatus, sortMyRequests } from '../lib/my-requests-presentation.js';
+import { sortMyRequests } from '../lib/my-requests-presentation.js';
+import { getRequestStatusCode } from '../lib/request-status.js';
 import { sessionStore } from '../state/session.js';
 
 const viewerUserId = computed(() => sessionStore.state.user?.id ?? null);
@@ -53,10 +54,10 @@ const SORT_OPTIONS = [
 ];
 
 const STATUS_FILTER_OPTIONS = [
-  { value: 'pending', label: 'Pending' },
+  { value: 'requested', label: 'Requested' },
   { value: 'downloading', label: 'Downloading' },
-  { value: 'complete', label: 'Complete' },
-  { value: 'failed', label: 'Failed' },
+  { value: 'in_library', label: 'In library' },
+  { value: 'needs_help', label: 'Needs help' },
 ];
 
 const REQUESTS_DEFAULTS = {
@@ -83,7 +84,7 @@ const displayRequests = computed(() => {
   const all = requests.value ?? [];
   const statusFilter = filterState.value?.filters?.status;
   const filtered = statusFilter
-    ? all.filter((r) => getMyRequestFilterStatus(r) === statusFilter)
+    ? all.filter((r) => getRequestStatusCode(r) === statusFilter)
     : all;
   const field = filterState.value?.sort?.field ?? 'requested_at';
   const order = filterState.value?.sort?.order ?? 'desc';

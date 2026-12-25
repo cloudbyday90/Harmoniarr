@@ -21,7 +21,7 @@ import { computed, toRef, useTemplateRef } from 'vue';
 import ArtworkImage from '../ArtworkImage.vue';
 import RequestStatusPill from './RequestStatusPill.vue';
 import { useArtworkColor } from '../../composables/useArtworkColor.js';
-import { getComingSoonLabel, isComingSoon } from '../../lib/request-status.js';
+import { describeRequestStatus, getComingSoonLabel, isComingSoon } from '../../lib/request-status.js';
 import {
   formatRequestDate,
   getRequestAttributionLine,
@@ -42,8 +42,8 @@ const props = defineProps({
   /**
    * Media request object returned from the API.
    * Expected shape: { id, requestState, releaseTitle, artistName, requestKind,
-   *   createdAt, updatedAt, existingMatch, matchedMetadataReleaseId,
-   *   matchedMetadataReleaseGroupId, requestedByUser, requestedForUser }
+   *   createdAt, updatedAt, existingMatch, fulfillmentStatus, musicbrainzReleaseId,
+   *   requestedByUser, requestedForUser }
    */
   request: {
     type: Object,
@@ -95,28 +95,12 @@ const artistName = computed(() => {
     || 'Unknown artist';
 });
 
-/**
- * MusicBrainz release MBID for artwork lookup.
- * Prefer the matched release ID, fall back to the release-group level.
- */
-const releaseMbid = computed(() => {
-  return props.request.existingMatch?.releaseId
-    || props.request.matchedMetadataReleaseId
-    || null;
-});
+/** MusicBrainz release ID for the cover. The other matched IDs are internal and have no cover. */
+const artworkMbid = computed(() => props.request.existingMatch?.musicbrainzReleaseId
+  || props.request.musicbrainzReleaseId
+  || undefined);
 
-/** MusicBrainz release-group MBID for artwork fallback. */
-const releaseGroupMbid = computed(() => {
-  return props.request.existingMatch?.releaseGroupId
-    || props.request.matchedMetadataReleaseGroupId
-    || null;
-});
-
-/** Resolved MBID: prefer release-level, then release-group. */
-const artworkMbid = computed(() => releaseMbid.value || releaseGroupMbid.value || undefined);
-
-/** Entity type for ArtworkImage. */
-const artworkMbidType = computed(() => (releaseMbid.value ? 'release' : 'release-group'));
+const requestStatus = computed(() => describeRequestStatus(props.request));
 
 /** Human-readable requested date. */
 const requestedDate = computed(() => formatRequestDate(props.request.createdAt));
@@ -187,7 +171,6 @@ const comingSoonLabel = computed(() => getComingSoonLabel(props.request));
         <ArtworkImage
           ref="artworkImageComp"
           :mbid="artworkMbid"
-          :mbid-type="artworkMbidType"
           :alt="releaseTitle"
         />
       </div>
@@ -201,7 +184,7 @@ const comingSoonLabel = computed(() => getComingSoonLabel(props.request));
 
       <div class="hx-media-card__actions request-card__status-row">
         <span v-if="comingSoon" class="hx-pill request-card__coming-soon-pill" data-tone="upcoming" :title="request.expectedReleaseDate">{{ comingSoonLabel }}</span>
-        <RequestStatusPill :status="request.requestState" />
+        <RequestStatusPill :label="requestStatus.label" :variant="requestStatus.variant" />
 
         <dl class="request-card__dates" aria-label="Request dates">
           <template v-if="requestedDate">

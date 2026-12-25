@@ -144,7 +144,7 @@ suite('Requester Request Detail cancellation browser verification', () => {
         name: 'Music Has the Right to Children by Boards of Canada',
       }).waitFor();
       await requestsList.getByText('Cancelled', { exact: true }).waitFor();
-      assert.equal(await requestsList.getByText('Searching', { exact: true }).count(), 0);
+      assert.equal(await requestsList.getByLabel('Status: Requested').count(), 0);
       assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join(' | ')}`);
 
       await page.goto('about:blank', { waitUntil: 'load' });

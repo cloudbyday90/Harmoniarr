@@ -31,8 +31,6 @@ import { useConfirm } from '../composables/useConfirm.js';
 import { formatSourceProvider } from '../lib/import-candidate-presentation.js';
 import {
   getCancelToastMessage,
-  getFulfillmentStatusLabel,
-  getFulfillmentStatusTone,
   getRequestHeadline,
   getRequestKindLabel,
   getRequestStateLabel,
@@ -55,6 +53,7 @@ import {
 } from '../lib/request-pipeline-presentation.js';
 import { formatUserRole } from '../lib/settings-users-presentation.js';
 import { buildRequestJourney } from '../lib/request-journey.js';
+import { describeRequestStatus } from '../lib/request-status.js';
 import { sessionStore } from '../state/session.js';
 
 const route = useRoute();
@@ -166,8 +165,7 @@ async function handleCancel() {
 
 const requestKindLabel = computed(() => getRequestKindLabel(mediaRequest.value?.requestKind));
 const headline = computed(() => getRequestHeadline(mediaRequest.value ?? {}));
-const fulfillmentLabel = computed(() => getFulfillmentStatusLabel(mediaRequest.value?.fulfillmentStatus));
-const fulfillmentTone = computed(() => getFulfillmentStatusTone(mediaRequest.value?.fulfillmentStatus));
+const requestStatus = computed(() => describeRequestStatus(mediaRequest.value));
 const stateLabel = computed(() => getRequestStateLabel(mediaRequest.value?.requestState));
 const hasImportCandidate = computed(() => Boolean(mediaRequest.value?.fulfillmentStatus?.importCandidateId));
 const importCandidateId = computed(() => mediaRequest.value?.fulfillmentStatus?.importCandidateId ?? null);
@@ -215,7 +213,7 @@ function formatTimestamp(ts) {
       </div>
       <div class="hx-page-actions">
         <span role="status" aria-label="Request fulfillment" aria-atomic="true">
-          <span v-if="mediaRequest?.fulfillmentStatus" class="hx-pill" :data-tone="fulfillmentTone">{{ fulfillmentLabel }}</span>
+          <span v-if="mediaRequest" class="hx-pill" :data-tone="requestStatus.variant">{{ requestStatus.label }}</span>
         </span>
         <span v-if="isRevalidating" class="rdl-revalidating" aria-label="Refreshing">↻</span>
         <button v-if="isCancellable" type="button" class="hx-btn" data-variant="danger" :disabled="isCancelling" @click="handleCancel">{{ isCancelling ? 'Cancelling\u2026' : 'Cancel request' }}</button>

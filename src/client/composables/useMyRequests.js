@@ -20,7 +20,7 @@ import { computed, ref } from 'vue';
 import { getErrorMessage } from '../lib/error-utils.js';
 import { fetchMyMediaRequests as defaultFetchMyMediaRequests } from '../lib/media-request-api.js';
 
-const activeFulfillmentCodes = new Set(['downloading', 'import_pending', 'queued']);
+const activeFulfillmentCodes = new Set(['downloading', 'import_pending', 'queued', 'under_review']);
 
 function hasActiveFulfillment(requests) {
   return Array.isArray(requests) && requests.some((r) => activeFulfillmentCodes.has(r?.fulfillmentStatus?.code));

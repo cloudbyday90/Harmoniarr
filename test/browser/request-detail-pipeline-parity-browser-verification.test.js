@@ -183,7 +183,7 @@ suite('Request Detail fulfillment pipeline event/status parity browser verificat
       }).waitFor();
 
       const fulfillmentStat = page.locator('.hx-stat-card').filter({ hasText: 'Fulfillment' });
-      await page.getByText('Import pending', { exact: true }).first().waitFor();
+      await page.getByRole('status', { exact: true, name: 'Request fulfillment' }).getByText('Downloading', { exact: true }).waitFor();
       await fulfillmentStat.getByText('Download complete; waiting to be imported.', { exact: true }).waitFor();
 
       const journey = page.getByRole('list', { name: 'Request journey' });

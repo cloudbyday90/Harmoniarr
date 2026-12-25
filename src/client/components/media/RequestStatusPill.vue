@@ -17,28 +17,17 @@
 -->
 
 <script setup>
-import { computed } from 'vue';
-import { getRequestStatusLabel, getRequestStatusVariant } from '../../lib/request-status.js';
-
 /**
- * RequestStatusPill — presentational request status badge.
+ * RequestStatusPill — presentational status badge.
  *
- * Maps a backend request_state value to a requester-friendly label and visual
- * variant. Does not call APIs, poll, or mutate requests.
- *
- * Accessible: the label text is always visible; variant is a visual
- * reinforcement only and never the sole indicator of meaning.
+ * The label is always visible; the variant is a visual reinforcement only and
+ * never the sole indicator of meaning. See lib/request-status.js for both.
  */
-const props = defineProps({
-  /** Raw backend request_state value. */
-  status: {
-    type: String,
-    default: null,
-  },
+defineProps({
+  label: { type: String, required: true },
+  /** 'info' | 'success' | 'warning' | 'muted' */
+  variant: { type: String, required: true },
 });
-
-const label = computed(() => getRequestStatusLabel(props.status));
-const variant = computed(() => getRequestStatusVariant(props.status));
 </script>
 
 <template>
@@ -46,7 +35,7 @@ const variant = computed(() => getRequestStatusVariant(props.status));
     class="hx-status-pill"
     :data-variant="variant"
     :title="label"
-    :aria-label="`Request status: ${label}`"
+    :aria-label="`Status: ${label}`"
   >
     {{ label }}
   </span>

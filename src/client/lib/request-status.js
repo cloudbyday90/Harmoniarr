@@ -16,63 +16,64 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-/**
- * Maps backend request_state values to requester-friendly display labels.
- *
- * Backend status values (from media_requests.request_state CHECK constraint):
- *   needs_fetch   — request is queued and awaiting processing
- *   needs_review  — request needs manual operator review
- *   already_exists — the requested release is already in the library
- *
- * @type {Record<string, { label: string, variant: string }>}
- */
-const STATUS_MAP = {
-  needs_fetch:    { label: 'Searching',       variant: 'info'    },
-  needs_review:   { label: 'Under Review',    variant: 'warning' },
-  already_exists: { label: 'In Library',      variant: 'success' },
-  // Tolerant mappings for any future status values that may be added server-side.
-  pending:        { label: 'Pending',         variant: 'neutral' },
-  queued:         { label: 'Queued',          variant: 'neutral' },
-  searching:      { label: 'Searching',       variant: 'info'    },
-  downloading:    { label: 'Downloading',     variant: 'info'    },
-  fulfilled:      { label: 'Fulfilled',       variant: 'success' },
-  completed:      { label: 'Fulfilled',       variant: 'success' },
-  failed:         { label: 'Failed',          variant: 'danger'  },
-  cancelled:      { label: 'Cancelled',       variant: 'muted'   },
-};
+/** Every label a person can see for something they asked for. */
+const STATUSES = new Map([
+  ['requested', { label: 'Requested', variant: 'info' }],
+  ['downloading', { label: 'Downloading', variant: 'info' }],
+  ['in_library', { label: 'In library', variant: 'success' }],
+  ['needs_help', { label: 'Needs help', variant: 'warning' }],
+  ['cancelled', { label: 'Cancelled', variant: 'muted' }],
+]);
 
-const UNKNOWN = { label: 'Unknown', variant: 'muted' };
+const CODE_BY_FULFILLMENT = new Map([
+  ['queued', 'requested'],
+  ['downloading', 'downloading'],
+  ['import_pending', 'downloading'],
+  ['fulfilled', 'in_library'],
+  ['already_available', 'in_library'],
+  ['under_review', 'needs_help'],
+  ['failed', 'needs_help'],
+]);
 
 /**
- * Normalize a raw status string for lookup: lowercase and trim whitespace.
+ * Say where a request stands, from its state and its download progress.
  *
- * @param {*} status - Raw status value from the API.
- * @returns {string} Normalized status key.
+ * @param {object|null|undefined} request - Media request object from the API.
+ * @returns {'requested' | 'downloading' | 'in_library' | 'needs_help' | 'cancelled'}
  */
-export function normalizeRequestStatus(status) {
-  if (typeof status !== 'string') return '';
-  return status.trim().toLowerCase();
+export function getRequestStatusCode(request) {
+  const requestState = request?.requestState;
+  if (requestState === 'cancelled') return 'cancelled';
+  if (requestState === 'already_exists') return 'in_library';
+
+  const fulfillmentCode = request?.fulfillmentStatus?.code;
+  // Reviewing a pasted link is one of its normal steps, not a problem.
+  if (request?.requestKind === 'external_url' && fulfillmentCode === 'under_review') return 'requested';
+  return CODE_BY_FULFILLMENT.get(fulfillmentCode)
+    ?? (requestState === 'needs_review' || requestState === 'failed' ? 'needs_help' : 'requested');
 }
 
 /**
- * Return the requester-friendly display label for a request status.
+ * Describe a request for a status pill. A pasted link keeps the server's own
+ * label, because its steps are not album steps.
  *
- * @param {*} status - Raw backend status string.
- * @returns {string}
+ * @param {object|null|undefined} request - Media request object from the API.
+ * @returns {{ label: string, variant: string }}
  */
-export function getRequestStatusLabel(status) {
-  return (STATUS_MAP[normalizeRequestStatus(status)] ?? UNKNOWN).label;
+export function describeRequestStatus(request) {
+  const status = STATUSES.get(getRequestStatusCode(request));
+  const ownLabel = request?.requestKind === 'external_url' ? request.fulfillmentStatus?.label : null;
+  return { label: ownLabel || status.label, variant: status.variant };
 }
 
 /**
- * Return the visual variant identifier for a request status.
- * Variants: 'info' | 'success' | 'warning' | 'danger' | 'neutral' | 'muted'
+ * Describe an album's status for its card.
  *
- * @param {*} status - Raw backend status string.
- * @returns {string}
+ * @param {string|null|undefined} status
+ * @returns {{ label: string, variant: string } | null} `null` when the album can be requested.
  */
-export function getRequestStatusVariant(status) {
-  return (STATUS_MAP[normalizeRequestStatus(status)] ?? UNKNOWN).variant;
+export function describeAlbumStatus(status) {
+  return STATUSES.get(status) ?? null;
 }
 
 /**
