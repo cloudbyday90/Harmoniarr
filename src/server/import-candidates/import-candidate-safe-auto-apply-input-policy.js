@@ -5,8 +5,8 @@
  * See LICENSE file for details.
  */
 
-/** A measured download does not establish the quality of an older staging/reuse input. */
-export async function assertSafeAutoApplyInputs({ applyPreview, statFn, resolveReusableSourcePath }) {
+/** A measured download does not establish the quality of an older staged input. */
+export async function assertSafeAutoApplyInputs({ applyPreview, statFn }) {
   if (!applyPreview.files?.length) {
     const error = new Error('A safe library add requires downloaded files.');
     error.code = 'import_candidate_apply_not_ready';
@@ -18,9 +18,8 @@ export async function assertSafeAutoApplyInputs({ applyPreview, statFn, resolveR
       try { await statFn(file.stagingTarget.path); stagingExists = true; }
       catch (error) { if (error?.code !== 'ENOENT') throw error; }
     }
-    if (stagingExists || file.recovery?.confirmedStageIntent || file.recovery?.confirmedFinalizeIntent
-      || await resolveReusableSourcePath(file)) {
-      const error = new Error('Existing staging or reusable files need their own audio verification before a safe library add.');
+    if (stagingExists || file.recovery?.confirmedStageIntent || file.recovery?.confirmedFinalizeIntent) {
+      const error = new Error('Existing staging files need their own audio verification before a safe library add.');
       error.code = 'safe_auto_alternate_input_requires_verification';
       throw error;
     }

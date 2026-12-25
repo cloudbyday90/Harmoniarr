@@ -268,7 +268,6 @@ export function registerImportCandidateRoutes(app, {
         actorUserId: session.appUserId,
         actorUserRole: session.user?.role ?? null,
         limit: sanitizePageLimit(request.query.limit, { default: 25, max: 1000 }),
-        targetUser: { id: session.appUserId },
       }),
     });
   }));
@@ -282,7 +281,6 @@ export function registerImportCandidateRoutes(app, {
         actorUserId: session.appUserId,
         actorUserRole: session.user?.role ?? null,
         limit: sanitizePageLimit(request.query.limit, { default: 25, max: 1000 }),
-        targetUser: { id: session.appUserId },
       }),
     });
   }));
@@ -323,25 +321,23 @@ export function registerImportCandidateRoutes(app, {
   }));
 
   app.get('/api/v1/import-candidates/:importCandidateId/preview', importCandidateRoute(async (request, response) => {
-    const session = await requireAdminSessionFn(request);
+    await requireAdminSessionFn(request);
 
     response.json({
       ok: true,
       importCandidatePreview: await previewImportCandidate({
         importCandidateId: request.params.importCandidateId,
-        targetUser: { id: session.appUserId },
       }),
     });
   }));
 
   app.get('/api/v1/import-candidates/:importCandidateId/apply-preview', importCandidateRoute(async (request, response) => {
-    const session = await requireAdminSessionFn(request);
+    await requireAdminSessionFn(request);
 
     response.json({
       ok: true,
       importCandidateApplyPreview: await previewImportCandidateApply({
         importCandidateId: request.params.importCandidateId,
-        targetUser: { id: session.appUserId },
       }),
     });
   }));

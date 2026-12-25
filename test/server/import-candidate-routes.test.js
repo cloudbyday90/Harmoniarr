@@ -858,7 +858,6 @@ test('import candidate selected summary route returns operator-facing execution 
       actorUserId: 'user-1',
       actorUserRole: 'admin',
       limit: 10,
-      targetUser: { id: 'user-1' },
     }]);
     assert.equal(payload.ok, true);
     assert.equal(payload.selectedImportCandidates.counts.blocked, 1);
@@ -903,7 +902,6 @@ test('import candidate import-pending summary route returns completed-download i
       actorUserId: 'user-1',
       actorUserRole: 'admin',
       limit: 10,
-      targetUser: { id: 'user-1' },
     }]);
     assert.equal(payload.ok, true);
     assert.equal(payload.importPendingCandidates.counts.totalImportPending, 1);
@@ -1349,7 +1347,7 @@ test('import candidate execution reconcile route enforces csrf and returns persi
 });
 
 test('import candidate preview route returns read-only planning preview data', async (t) => {
-  const previewImportCandidate = t.mock.fn(async ({ importCandidateId, targetUser }) => ({
+  const previewImportCandidate = t.mock.fn(async ({ importCandidateId }) => ({
     candidate: {
       id: importCandidateId,
       status: 'selected',
@@ -1370,9 +1368,8 @@ test('import candidate preview route returns read-only planning preview data', a
     },
     library: {
       root: '/data/music',
-      rootFolderPolicy: 'per_user_subdirectory',
-      previewFolderPath: `/data/music/users/${targetUser.id}/Autechre/Amber`,
-      targetUser,
+      rootFolderPolicy: 'single_root',
+      previewFolderPath: '/data/music/Autechre/Amber',
     },
     naming: {
       strategy: 'mirror_candidate_path',
@@ -1381,7 +1378,7 @@ test('import candidate preview route returns read-only planning preview data', a
         filename: '01 Foil.flac',
         sourcePath: '/data/downloads/Autechre/Amber/01 Foil.flac',
         stagingPath: '/data/staging/import-candidates/candidate-1/Autechre/Amber/01 Foil.flac',
-        libraryPath: `/data/music/users/${targetUser.id}/Autechre/Amber/01 Foil.flac`,
+        libraryPath: '/data/music/Autechre/Amber/01 Foil.flac',
       }],
     },
     validation: {
@@ -1399,12 +1396,11 @@ test('import candidate preview route returns read-only planning preview data', a
     assert.equal(response.status, 200);
     assert.deepEqual(previewImportCandidate.mock.calls[0].arguments, [{
       importCandidateId: 'candidate-1',
-      targetUser: { id: 'user-1' },
     }]);
     assert.equal(payload.ok, true);
     assert.equal(payload.importCandidatePreview.candidate.id, 'candidate-1');
     assert.equal(payload.importCandidatePreview.source.resolvedFolderPath, '/data/downloads/Autechre/Amber');
-    assert.equal(payload.importCandidatePreview.naming.filePreviews[0].libraryPath, '/data/music/users/user-1/Autechre/Amber/01 Foil.flac');
+    assert.equal(payload.importCandidatePreview.naming.filePreviews[0].libraryPath, '/data/music/Autechre/Amber/01 Foil.flac');
   });
 });
 
@@ -1439,7 +1435,7 @@ test('import candidate preview route requires admin access before candidate look
 });
 
 test('import candidate apply preview route returns file-level import apply safety data', async (t) => {
-  const previewImportCandidateApply = t.mock.fn(async ({ importCandidateId, targetUser }) => ({
+  const previewImportCandidateApply = t.mock.fn(async ({ importCandidateId }) => ({
     counts: {
       collisionCount: 1,
       missingSourceCount: 0,
@@ -1456,9 +1452,6 @@ test('import candidate apply preview route returns file-level import apply safet
     }],
     preview: {
       candidate: { id: importCandidateId },
-      library: {
-        targetUser,
-      },
     },
     summary: {
       status: 'blocked',
@@ -1474,7 +1467,6 @@ test('import candidate apply preview route returns file-level import apply safet
     assert.equal(response.status, 200);
     assert.deepEqual(previewImportCandidateApply.mock.calls[0].arguments, [{
       importCandidateId: 'candidate-1',
-      targetUser: { id: 'user-1' },
     }]);
     assert.equal(payload.ok, true);
     assert.equal(payload.importCandidateApplyPreview.summary.status, 'blocked');

@@ -82,29 +82,22 @@ test('createImportCandidatePreviewService blocks ambiguous relative candidates w
 });
 
 test('createImportCandidatePreviewService puts the album in the shared folder even when the user has a personal folder', async () => {
-  for (const targetUser of [null, { id: 'user-1' }]) {
-    const service = createImportCandidatePreviewService({
-      getAppUserById: async () => ({ id: 'user-1', managedLibraryRelativeRoot: 'owned/alice' }),
-      getImportCandidate: async () => createCandidate({
-        normalizedPayload: { requestOwnership: { sourceRequestedForUserId: 'user-1', sourceType: 'media_request' } },
-      }),
-      loadSettingsFn: async () => ({
-        paths: { ...createSettings().paths, userMusicRoots: [{ relativeRoot: 'family/alice', userId: 'user-1' }] },
-      }),
-    });
+  const service = createImportCandidatePreviewService({
+    getImportCandidate: async () => createCandidate({
+      normalizedPayload: { requestOwnership: { sourceRequestedForUserId: 'user-1', sourceType: 'media_request' } },
+    }),
+    loadSettingsFn: async () => ({
+      paths: { ...createSettings().paths, userMusicRoots: [{ relativeRoot: 'family/alice', userId: 'user-1' }] },
+    }),
+  });
 
-    const preview = await service.previewImportCandidate({ importCandidateId: 'candidate-1', targetUser });
+  const preview = await service.previewImportCandidate({ importCandidateId: 'candidate-1' });
 
-    assert.equal(preview.library.previewFolderPath, '/data/music/Autechre/Amber');
-    assert.equal(preview.naming.filePreviews[0].libraryPath, '/data/music/Autechre/Amber/01 Foil.flac');
-    assert.equal(preview.library.rootFolderPolicy, 'single_root');
-    assert.equal(preview.library.userRootPath, '/data/music');
-    assert.equal(preview.library.reusePolicy.sameVolumeLinkMode, 'prefer_hardlink');
-    assert.equal(preview.library.reusePolicy.duplicateLosslessPolicy, 'allow_canonical_primary_copy');
-    assert.equal(preview.validation.warnings.some(({ code }) => code.startsWith('per_user_destination')), false);
-    assert.equal(Object.hasOwn(preview.library, 'targetUser'), false);
-    assert.equal(Object.hasOwn(preview.library, 'configuredUserRootPaths'), false);
-  }
+  assert.equal(preview.library.previewFolderPath, '/data/music/Autechre/Amber');
+  assert.equal(preview.naming.filePreviews[0].libraryPath, '/data/music/Autechre/Amber/01 Foil.flac');
+  assert.equal(preview.library.rootFolderPolicy, 'single_root');
+  assert.equal(preview.library.reusePolicy.sameVolumeLinkMode, 'prefer_hardlink');
+  assert.equal(preview.validation.warnings.some(({ code }) => code.startsWith('per_user_destination')), false);
 });
 
 test('createImportCandidatePreviewService prefers canonical release naming when a shared naming plan is available', async () => {

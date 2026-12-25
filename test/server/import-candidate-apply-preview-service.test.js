@@ -133,35 +133,6 @@ test('previewImportCandidateApply treats saved skip decisions as warning-level s
   assert.equal(preview.files[1].decision.decisionType, 'skip');
 });
 
-test('previewImportCandidateApply forwards target user context to preview planning', async () => {
-  const previewImportCandidate = test.mock.fn(async ({ importCandidateId, targetUser }) => ({
-    candidate: { id: importCandidateId },
-    library: {
-      targetUser,
-    },
-    naming: {
-      filePreviews: [],
-    },
-    validation: {
-      blockers: [],
-      warnings: [],
-    },
-  }));
-  const service = createImportCandidateApplyPreviewService({
-    previewImportCandidate,
-  });
-
-  await service.previewImportCandidateApply({
-    importCandidateId: 'candidate-1',
-    targetUser: { id: 'user-1' },
-  });
-
-  assert.deepEqual(previewImportCandidate.mock.calls[0].arguments, [{
-    importCandidateId: 'candidate-1',
-    targetUser: { id: 'user-1' },
-  }]);
-});
-
 test('previewImportCandidateApply surfaces media inspection warnings as attention-level summary', async () => {
   const service = createImportCandidateApplyPreviewService({
     mediaInspectionService: {

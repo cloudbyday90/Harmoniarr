@@ -97,27 +97,6 @@ test('safe automatic add verifies current policy for source staging and finaliza
   assert.equal(deps.removeFileFn.mock.callCount(), 2);
 });
 
-test('safe automatic add refuses reusable bytes appearing after the initial input scan', async (t) => {
-  const deps = createSimulatedFilesystemDeps(t);
-  const reusablePath = '/library/users/bob/Autechre/Amber/01 Foil.flac';
-  const originalStat = deps.statFn;
-  let reuseReads = 0;
-  deps.statFn = async (pathValue) => {
-    if (pathValue === reusablePath && ++reuseReads > 1) return { size: 12, dev: 7, ino: 91 };
-    return originalStat(pathValue);
-  };
-  const preview = createReadyApplyPreview();
-  preview.files[0].libraryTarget.path = '/library/users/alice/Autechre/Amber/01 Foil.flac';
-  preview.preview.library.configuredUserRootPaths = ['/library/users/alice', '/library/users/bob'];
-  preview.preview.library.targetUser = { configured: true, userRootPath: '/library/users/alice' };
-  preview.preview.library.reusePolicy.duplicateLosslessPolicy = 'reuse_existing_lossless_by_default';
-  const result = await createImportCandidateApplyOperationService(deps).applyImportCandidatePreview({ applySafetyMode: 'safe_auto', applyPreview: preview });
-  assert.equal(result.summary.failedFileCount, 1);
-  assert.equal(deps.copyFileFn.mock.callCount(), 0);
-  assert.equal(deps.linkFn.mock.callCount(), 0);
-  assert.equal(deps.removeFileFn.mock.callCount(), 0);
-});
-
 function createSimulatedFilesystemDeps(t, {
   additionalPaths = [],
   failLibraryCopy = false,
@@ -419,79 +398,6 @@ test('applyImportCandidatePreview falls back to copy when hardlink finalize is r
   assert.equal(result.fileOperations[0].transport, 'copy_then_remove_after_hardlink_fallback');
   assert.equal(copyFileFn.mock.callCount(), 2);
   assert.equal(linkFn.mock.callCount(), 0);
-});
-
-test('applyImportCandidatePreview reuses an existing same-volume lossless file across user roots before finalizing', async (t) => {
-  const {
-    copyFileFn,
-    linkFn,
-    mkdirFn,
-    removeFileFn,
-    statFn,
-  } = createSimulatedFilesystemDeps(t, {
-    additionalPaths: [
-      ['/library/users', { dev: 7, ino: 40, size: 0 }],
-      ['/library/users/owned', { dev: 7, ino: 41, size: 0 }],
-      ['/library/users/owned/alice', { dev: 7, ino: 42, size: 0 }],
-      ['/library/users/owned/alice/Autechre', { dev: 7, ino: 43, size: 0 }],
-      ['/library/users/owned/alice/Autechre/Amber', { dev: 7, ino: 44, size: 0 }],
-      ['/library/users/owned/bob', { dev: 7, ino: 45, size: 0 }],
-      ['/library/users/owned/bob/Autechre', { dev: 7, ino: 46, size: 0 }],
-      ['/library/users/owned/bob/Autechre/Amber', { dev: 7, ino: 47, size: 0 }],
-      ['/library/users/owned/bob/Autechre/Amber/01 Foil.flac', { dev: 7, ino: 81, size: 42 }],
-    ],
-  });
-  const service = createImportCandidateApplyOperationService({
-    copyFileFn,
-    linkFn,
-    mkdirFn,
-    recordImportOperationFn: t.mock.fn(async () => {}),
-    removeFileFn,
-    statFn,
-  });
-
-  const result = await service.applyImportCandidatePreview({
-    applyPreview: createReadyApplyPreview({
-      files: [{
-        ...createReadyApplyPreview().files[0],
-        libraryTarget: {
-          exists: false,
-          path: '/library/users/owned/alice/Autechre/Amber/01 Foil.flac',
-        },
-      }],
-      preview: {
-        ...createReadyApplyPreview().preview,
-        library: {
-          ...createReadyApplyPreview().preview.library,
-          configuredUserRootPaths: [
-            '/library/users/owned/alice',
-            '/library/users/owned/bob',
-          ],
-          reusePolicy: {
-            duplicateLosslessPolicy: 'reuse_existing_lossless_by_default',
-            sameVolumeLinkMode: 'prefer_hardlink',
-          },
-          targetUser: {
-            configured: true,
-            userRootPath: '/library/users/owned/alice',
-          },
-        },
-      },
-    }),
-  });
-
-  assert.equal(result.summary.appliedFileCount, 1);
-  assert.equal(result.summary.reusedExistingLosslessCount, 1);
-  assert.equal(result.summary.stagedFromSourceCount, 0);
-  assert.equal(copyFileFn.mock.callCount(), 0);
-  assert.equal(linkFn.mock.callCount(), 1);
-  assert.deepEqual(linkFn.mock.calls[0].arguments, [
-    '/library/users/owned/bob/Autechre/Amber/01 Foil.flac',
-    '/library/users/owned/alice/Autechre/Amber/01 Foil.flac',
-  ]);
-  assert.equal(removeFileFn.mock.callCount(), 0);
-  assert.equal(result.fileOperations[0].steps[0].transport, 'reuse_existing_lossless');
-  assert.equal(result.fileOperations[0].steps[1].transport, 'hardlink_only');
 });
 
 test('applyImportCandidatePreview stops after a file failure and records remaining files as not attempted', async (t) => {

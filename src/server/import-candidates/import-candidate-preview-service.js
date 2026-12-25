@@ -203,7 +203,6 @@ export function createImportCandidatePreviewService({
         rootFolderPolicy: libraryPlacement.rootFolderPolicy,
         previewFolderPath: libraryPlacement.previewFolderPath,
         reusePolicy: libraryPlacement.reusePolicy,
-        userRootPath: libraryPlacement.userRootPath,
       },
       naming: {
         releaseIdentity: canonicalNamingPlan?.canApply

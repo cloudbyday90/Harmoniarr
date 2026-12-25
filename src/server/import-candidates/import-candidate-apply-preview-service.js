@@ -179,9 +179,9 @@ export function createImportCandidateApplyPreviewService({
   const recoveryService = trackDeliveryRecoveryService ?? createOperatorTrackDeliveryRecoveryService({
     ...(mediaInspectionService ? { mediaInspectionService } : {}) });
 
-  async function previewImportCandidateApply({ importCandidateId, targetUser = null, signal }) {
+  async function previewImportCandidateApply({ importCandidateId, signal }) {
     throwIfMediaCancelled(signal);
-    const preview = await previewImportCandidate({ importCandidateId, targetUser });
+    const preview = await previewImportCandidate({ importCandidateId });
     const filePreviews = Array.isArray(preview?.naming?.filePreviews) ? preview.naming.filePreviews : [];
     const decisions = mapDecisionsByFileId(await listImportCandidateFileDecisions({ importCandidateId }));
     const hasMediaLosslessRetentionPolicy = typeof mediaLosslessRetentionPolicyService?.evaluateCandidatePolicy === 'function';

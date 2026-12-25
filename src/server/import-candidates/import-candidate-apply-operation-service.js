@@ -18,7 +18,6 @@
 
 import { copyFile, link, mkdir, rm, stat } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
-import { posix as path } from 'node:path';
 import { buildFilesystemFailure, isFilesystemFailure } from '../filesystem-failure-policy.js';
 import { createMediaFilesystemService } from '../media/media-filesystem-service.js';
 import { createOperatorTrackScopeVerificationService } from '../metadata/operator-track-scope-verification-service.js';
@@ -88,77 +87,6 @@ function resolvePendingStep(file) {
     sourcePath: file?.sourceFile?.path ?? null,
     stepType: 'stage',
   };
-}
-
-function normalizePathInput(value) {
-  return typeof value === 'string' ? value.trim().replaceAll('\\', '/') : '';
-}
-
-function isPathWithinRoot(pathValue, rootPath) {
-  const normalizedPath = normalizePathInput(pathValue);
-  const normalizedRoot = normalizePathInput(rootPath).replace(/\/+$/, '');
-  if (!normalizedPath || !normalizedRoot) {
-    return false;
-  }
-
-  return normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}/`);
-}
-
-function resolveRelativePathWithinRoot(pathValue, rootPath) {
-  const normalizedPath = normalizePathInput(pathValue);
-  const normalizedRoot = normalizePathInput(rootPath).replace(/\/+$/, '');
-  if (!isPathWithinRoot(normalizedPath, normalizedRoot)) {
-    return null;
-  }
-
-  if (normalizedPath === normalizedRoot) {
-    return null;
-  }
-
-  return normalizedPath.slice(normalizedRoot.length).replace(/^\/+/, '');
-}
-
-function collectReusableCandidatePaths({
-  destinationPath,
-  libraryRoot,
-  sourcePath,
-  stagingPath,
-  targetUserRootPath,
-  configuredUserRootPaths = [],
-}) {
-  const normalizedDestinationPath = normalizePathInput(destinationPath);
-  const normalizedLibraryRoot = normalizePathInput(libraryRoot);
-  const normalizedTargetUserRootPath = normalizePathInput(targetUserRootPath);
-  const normalizedConfiguredUserRootPaths = configuredUserRootPaths
-    .map((entry) => normalizePathInput(entry))
-    .filter(Boolean);
-  const searchableRoots = [...new Set([
-    normalizedLibraryRoot,
-    ...normalizedConfiguredUserRootPaths,
-  ].filter(Boolean))];
-  const activeDestinationRoot = normalizedTargetUserRootPath
-    || searchableRoots.find((rootPath) => isPathWithinRoot(normalizedDestinationPath, rootPath))
-    || normalizedLibraryRoot;
-
-  const relativePath = resolveRelativePathWithinRoot(
-    normalizedDestinationPath,
-    activeDestinationRoot,
-  );
-  if (!relativePath) {
-    return [];
-  }
-
-  const ignoredPaths = new Set([
-    normalizePathInput(sourcePath),
-    normalizePathInput(stagingPath),
-    normalizePathInput(destinationPath),
-  ].filter(Boolean));
-
-  return searchableRoots
-    .filter((rootPath) => normalizePathInput(rootPath) !== normalizePathInput(activeDestinationRoot))
-    .map((rootPath) => path.join(rootPath, relativePath))
-    .map((candidatePath) => normalizePathInput(candidatePath))
-    .filter((candidatePath) => !ignoredPaths.has(candidatePath));
 }
 
 function normalizeExpectedSize(value) {
@@ -276,7 +204,6 @@ export function createImportCandidateApplyOperationService({
       ...(trackSelection?.sharedDelivery ? { resumedDeliveryCount: 0 } : {}),
       failedFileCount: 0,
       notAttemptedCount: 0,
-      reusedExistingLosslessCount: 0,
       skippedFileCount: 0,
       stagedFromSourceCount: 0,
       totalFiles: applyPreview.files.length,
@@ -289,8 +216,6 @@ export function createImportCandidateApplyOperationService({
       ? operationPositionStart
       : 0;
     const preferHardlink = !trackSelection?.sharedDelivery && applyPreview?.preview?.library?.reusePolicy?.sameVolumeLinkMode === 'prefer_hardlink';
-    const duplicateLosslessPolicy = applyPreview?.preview?.library?.reusePolicy?.duplicateLosslessPolicy;
-    const canReuseExistingLossless = !trackSelection?.sharedDelivery && duplicateLosslessPolicy === 'reuse_existing_lossless_by_default';
 
     function reserveOperationPosition() {
       operationPosition += 1;
@@ -355,36 +280,6 @@ export function createImportCandidateApplyOperationService({
       };
     }
 
-    async function resolveReusableSourcePath(file) {
-      if (!canReuseExistingLossless) {
-        return null;
-      }
-
-      const candidatePaths = collectReusableCandidatePaths({
-        configuredUserRootPaths: applyPreview?.preview?.library?.configuredUserRootPaths,
-        destinationPath: file?.libraryTarget?.path,
-        libraryRoot: applyPreview?.preview?.library?.root,
-        sourcePath: file?.sourceFile?.path,
-        stagingPath: file?.stagingTarget?.path,
-        targetUserRootPath: applyPreview?.preview?.library?.targetUser?.userRootPath,
-      });
-
-      for (const candidatePath of candidatePaths) {
-        try {
-          await statFn(candidatePath);
-          return candidatePath;
-        } catch (error) {
-          if (error?.code === 'ENOENT') {
-            continue;
-          }
-
-          throw error;
-        }
-      }
-
-      return null;
-    }
-
     async function persistOperation({
       destinationPath,
       errorMessage = null,
@@ -424,7 +319,7 @@ export function createImportCandidateApplyOperationService({
     }
 
     if (applySafetyMode === 'safe_auto') {
-      await assertSafeAutoApplyInputs({ applyPreview, statFn, resolveReusableSourcePath });
+      await assertSafeAutoApplyInputs({ applyPreview, statFn });
     }
 
     for (let index = 0; index < applyPreview.files.length; index += 1) {
@@ -539,121 +434,63 @@ export function createImportCandidateApplyOperationService({
           }
         }
 
-        let finalizeSourcePath = file.stagingTarget?.path ?? null;
-        let finalizeSourceRoot = applyPreview?.preview?.staging?.root;
-        let finalizeRemovesSource = true;
-
         if (!file.stagingTarget?.exists) {
-          const reusableSourcePath = await resolveReusableSourcePath(file);
-
-          if (applySafetyMode === 'safe_auto' && reusableSourcePath) {
-            const error = new Error('Reusable files need their own audio verification before a safe library add.');
-            error.code = 'safe_auto_alternate_input_requires_verification';
-            throw error;
-          }
-
-          if (reusableSourcePath) {
-            currentStep = {
-              destinationPath: file.stagingTarget?.path ?? null,
-              sourcePath: reusableSourcePath,
-              startedAt: new Date().toISOString(),
-              stepType: 'stage',
-            };
-            const finishedAt = new Date().toISOString();
-            summary.reusedExistingLosslessCount += 1;
-            operation.steps.push({
-              appliedMode: 'reuse',
-              destinationPath: file.stagingTarget.path,
-              fallbackFromMode: null,
-              fallbackReason: null,
-              requestedMode: 'reuse',
-              sourcePath: reusableSourcePath,
-              status: 'applied',
-              stepType: 'stage',
-              transport: 'reuse_existing_lossless',
-              verification: {
-                destinationExists: false,
-                destinationSizeBytes: 0,
-                hardlinkSharedInode: null,
-                sourceExistsAfterSuccess: true,
-                sourceRemoved: false,
-                sourceSizeBytes: 0,
-              },
-            });
-            await persistOperation({
-              destinationPath: file.stagingTarget.path,
-              file,
-              finishedAt,
-              sourcePath: reusableSourcePath,
-              startedAt: currentStep.startedAt,
-              status: 'applied',
-              stepType: 'stage',
-              transport: 'reuse_existing_lossless',
-            });
-
-            finalizeSourcePath = reusableSourcePath;
-            finalizeSourceRoot = applyPreview?.preview?.library?.root;
-            finalizeRemovesSource = false;
-          } else {
-            currentStep = {
-              destinationPath: file.stagingTarget?.path ?? null,
-              expectedSizeBytes: file.sourceFile?.sizeBytes ?? null,
-              operationPosition: operationPosition + 1,
-              removeSourceAfterSuccess: !trackSelection?.sharedDelivery,
-              requestedMode: trackSelection?.sharedDelivery ? 'copy' : 'move',
-              sourcePath: file.sourceFile?.path ?? null,
-              startedAt: new Date().toISOString(),
-              stepType: 'stage',
-            };
-            const { intent: stageIntent, result: stageMove } = await applyFilesystemMutation({
-              destinationPath: file.stagingTarget.path,
-              destinationRoot: applyPreview?.preview?.staging?.root,
-              expectedSizeBytes: currentStep.expectedSizeBytes,
-              file,
-              removeSourceAfterSuccess: currentStep.removeSourceAfterSuccess,
-              requestedMode: currentStep.requestedMode,
-              sourcePath: file.sourceFile.path,
-              sourceRoot: applyPreview?.preview?.source?.resolvedFolderPath,
-              startedAt: currentStep.startedAt,
-              stepType: currentStep.stepType,
-            });
-            const finishedAt = new Date().toISOString();
-            summary.stagedFromSourceCount += 1;
-            operation.steps.push({
-              appliedMode: stageMove.appliedMode,
-              destinationPath: file.stagingTarget.path,
-              fallbackFromMode: stageMove.fallbackFromMode,
-              fallbackReason: stageMove.fallbackReason,
-              requestedMode: stageMove.requestedMode,
-              sourcePath: file.sourceFile.path,
-              status: 'applied',
-              stepType: 'stage',
-              transport: stageMove.transport,
-              verification: stageMove.verification,
-            });
-            await persistOperation({
-              destinationPath: file.stagingTarget.path,
-              file,
-              finishedAt,
-              position: stageIntent.operationPosition,
-              sourcePath: file.sourceFile.path,
-              startedAt: currentStep.startedAt,
-              status: 'applied',
-              stepType: 'stage',
-              transport: stageMove.transport,
-            });
-          }
+          currentStep = {
+            destinationPath: file.stagingTarget?.path ?? null,
+            expectedSizeBytes: file.sourceFile?.sizeBytes ?? null,
+            operationPosition: operationPosition + 1,
+            removeSourceAfterSuccess: !trackSelection?.sharedDelivery,
+            requestedMode: trackSelection?.sharedDelivery ? 'copy' : 'move',
+            sourcePath: file.sourceFile?.path ?? null,
+            startedAt: new Date().toISOString(),
+            stepType: 'stage',
+          };
+          const { intent: stageIntent, result: stageMove } = await applyFilesystemMutation({
+            destinationPath: file.stagingTarget.path,
+            destinationRoot: applyPreview?.preview?.staging?.root,
+            expectedSizeBytes: currentStep.expectedSizeBytes,
+            file,
+            removeSourceAfterSuccess: currentStep.removeSourceAfterSuccess,
+            requestedMode: currentStep.requestedMode,
+            sourcePath: file.sourceFile.path,
+            sourceRoot: applyPreview?.preview?.source?.resolvedFolderPath,
+            startedAt: currentStep.startedAt,
+            stepType: currentStep.stepType,
+          });
+          const finishedAt = new Date().toISOString();
+          summary.stagedFromSourceCount += 1;
+          operation.steps.push({
+            appliedMode: stageMove.appliedMode,
+            destinationPath: file.stagingTarget.path,
+            fallbackFromMode: stageMove.fallbackFromMode,
+            fallbackReason: stageMove.fallbackReason,
+            requestedMode: stageMove.requestedMode,
+            sourcePath: file.sourceFile.path,
+            status: 'applied',
+            stepType: 'stage',
+            transport: stageMove.transport,
+            verification: stageMove.verification,
+          });
+          await persistOperation({
+            destinationPath: file.stagingTarget.path,
+            file,
+            finishedAt,
+            position: stageIntent.operationPosition,
+            sourcePath: file.sourceFile.path,
+            startedAt: currentStep.startedAt,
+            status: 'applied',
+            stepType: 'stage',
+            transport: stageMove.transport,
+          });
         }
 
-        const finalizeRequestedMode = preferHardlink ? 'hardlink' : (finalizeRemovesSource ? 'move' : 'copy');
-        const finalizeFallbackMode = preferHardlink ? (finalizeRemovesSource ? 'move' : 'copy') : null;
         currentStep = {
           destinationPath: file.libraryTarget?.path ?? null,
           expectedSizeBytes: file.sourceFile?.sizeBytes ?? null,
           operationPosition: operationPosition + 1,
-          removeSourceAfterSuccess: finalizeRemovesSource,
-          requestedMode: finalizeRequestedMode,
-          sourcePath: finalizeSourcePath,
+          removeSourceAfterSuccess: true,
+          requestedMode: preferHardlink ? 'hardlink' : 'move',
+          sourcePath: file.stagingTarget?.path ?? null,
           startedAt: new Date().toISOString(),
           stepType: 'finalize',
         };
@@ -661,12 +498,12 @@ export function createImportCandidateApplyOperationService({
           destinationPath: file.libraryTarget.path,
           destinationRoot: file.delivery?.libraryRoot ?? applyPreview?.preview?.library?.root,
           expectedSizeBytes: currentStep.expectedSizeBytes,
-          fallbackMode: finalizeFallbackMode,
+          fallbackMode: preferHardlink ? 'move' : null,
           file,
           removeSourceAfterSuccess: currentStep.removeSourceAfterSuccess,
           requestedMode: currentStep.requestedMode,
-          sourcePath: finalizeSourcePath,
-          sourceRoot: finalizeSourceRoot,
+          sourcePath: currentStep.sourcePath,
+          sourceRoot: applyPreview?.preview?.staging?.root,
           startedAt: currentStep.startedAt,
           stepType: currentStep.stepType,
         });
@@ -677,7 +514,7 @@ export function createImportCandidateApplyOperationService({
           fallbackFromMode: finalizeMove.fallbackFromMode,
           fallbackReason: finalizeMove.fallbackReason,
           requestedMode: finalizeMove.requestedMode,
-          sourcePath: finalizeSourcePath,
+          sourcePath: currentStep.sourcePath,
           status: 'applied',
           stepType: 'finalize',
           transport: finalizeMove.transport,
@@ -703,7 +540,7 @@ export function createImportCandidateApplyOperationService({
           file,
           finishedAt,
           position: finalizeIntent.operationPosition,
-          sourcePath: finalizeSourcePath,
+          sourcePath: currentStep.sourcePath,
           startedAt: currentStep.startedAt,
           status: 'applied',
           stepType: 'finalize',

@@ -32,11 +32,9 @@ export function createImportCandidateMediaPlacementPlanner() {
       reusePolicy: {
         alternateFormatPolicy: 'explicit_lossy_derivative_only',
         crossVolumeFallback: 'operator_visible_copy_required',
-        duplicateLosslessPolicy: 'allow_canonical_primary_copy',
         sameVolumeLinkMode: 'prefer_hardlink',
       },
       rootFolderPolicy: 'single_root',
-      userRootPath: musicRoot,
     };
   }
 

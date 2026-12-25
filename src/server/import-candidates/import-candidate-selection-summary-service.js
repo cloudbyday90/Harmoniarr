@@ -109,7 +109,6 @@ export function createImportCandidateSelectionSummaryService({
     actorUserRole = null,
     candidateIds = null,
     limit,
-    targetUser = null,
   } = {}) {
     const normalizedLimit = normalizeStageSummaryLimit(limit);
     const visibilityFilter = buildImportCandidateVisibilityFilter({
@@ -129,7 +128,7 @@ export function createImportCandidateSelectionSummaryService({
     }
 
     const selectedCandidates = await Promise.all(selectedQueue.candidates.map(async (candidate) => {
-      const preview = await previewImportCandidate({ importCandidateId: candidate.id, targetUser });
+      const preview = await previewImportCandidate({ importCandidateId: candidate.id });
       const executionStatus = resolveExecutionStatus(preview);
 
       return {

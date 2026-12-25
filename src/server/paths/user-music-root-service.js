@@ -16,8 +16,6 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { posix as path } from 'node:path';
-
 function buildValidationError(fieldName, message) {
   return new Error(`${fieldName} ${message}`);
 }
@@ -64,30 +62,6 @@ function normalizeRelativeRoot(value, fieldName) {
   return segments.join('/');
 }
 
-export function normalizeManagedLibraryRelativeRoot(value, { fieldName = 'managedLibraryRelativeRoot' } = {}) {
-  return normalizeRelativeRoot(value, fieldName);
-}
-
-export function normalizeOptionalManagedLibraryRelativeRoot(value, { fieldName = 'managedLibraryRelativeRoot' } = {}) {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  if (value === null) {
-    return null;
-  }
-
-  if (typeof value !== 'string') {
-    throw buildValidationError(fieldName, 'must be a string');
-  }
-
-  if (value.trim().length === 0) {
-    return null;
-  }
-
-  return normalizeManagedLibraryRelativeRoot(value, { fieldName });
-}
-
 function findDuplicateValues(values) {
   const duplicates = new Set();
   const seen = new Set();
@@ -104,6 +78,7 @@ function findDuplicateValues(values) {
   return [...duplicates].sort();
 }
 
+/** Personal folders are no longer used, but old settings and backups can still contain them. */
 export function normalizeUserMusicRoots(value, { fieldName = 'paths.userMusicRoots' } = {}) {
   if (!Array.isArray(value)) {
     throw buildValidationError(fieldName, 'must be an array');
@@ -138,86 +113,4 @@ export function normalizeUserMusicRoots(value, { fieldName = 'paths.userMusicRoo
   }
 
   return normalizedEntries;
-}
-
-export function buildUserMusicRootPath({ musicRoot, relativeRoot }) {
-  const normalizedRelativeRoot = normalizeManagedLibraryRelativeRoot(relativeRoot, { fieldName: 'relativeRoot' });
-  return path.join(musicRoot, 'users', ...normalizedRelativeRoot.split('/'));
-}
-
-export function normalizeTargetUserReference(targetUser) {
-  if (!targetUser) {
-    return null;
-  }
-
-  if (typeof targetUser === 'string') {
-    const userId = normalizeText(targetUser);
-    return userId ? { id: userId } : null;
-  }
-
-  if (typeof targetUser !== 'object' || Array.isArray(targetUser)) {
-    return null;
-  }
-
-  const id = normalizeText(targetUser.id);
-  if (!id) {
-    return null;
-  }
-
-  return { id };
-}
-
-export function resolveUserMusicRoot({ appUsers = [], musicRoot, targetUser = null, userMusicRoots = [] }) {
-  const normalizedTargetUser = normalizeTargetUserReference(targetUser);
-  if (!normalizedTargetUser) {
-    return null;
-  }
-
-  const normalizedTargetUserId = normalizedTargetUser.id.toLowerCase();
-  const matchedAppUser = appUsers.find((entry) => normalizeText(entry?.id).toLowerCase() === normalizedTargetUserId) ?? null;
-  const managedLibraryRelativeRoot = matchedAppUser?.managedLibraryRelativeRoot
-    ? normalizeManagedLibraryRelativeRoot(matchedAppUser.managedLibraryRelativeRoot, {
-      fieldName: 'appUser.managedLibraryRelativeRoot',
-    })
-    : null;
-
-  if (managedLibraryRelativeRoot) {
-    return {
-      authProvider: matchedAppUser?.authProvider ?? 'local',
-      configured: true,
-      configuredBy: 'app_user',
-      id: normalizedTargetUser.id,
-      relativeRoot: managedLibraryRelativeRoot,
-      userRootPath: buildUserMusicRootPath({
-        musicRoot,
-        relativeRoot: managedLibraryRelativeRoot,
-      }),
-    };
-  }
-
-  const normalizedUserMusicRoots = normalizeUserMusicRoots(userMusicRoots, { fieldName: 'paths.userMusicRoots' });
-  const match = normalizedUserMusicRoots.find((entry) => entry.userId.toLowerCase() === normalizedTargetUserId) ?? null;
-
-  if (!match) {
-    return {
-      authProvider: matchedAppUser?.authProvider ?? 'local',
-      configured: false,
-      configuredBy: null,
-      id: normalizedTargetUser.id,
-      relativeRoot: null,
-      userRootPath: musicRoot,
-    };
-  }
-
-  return {
-    authProvider: matchedAppUser?.authProvider ?? 'local',
-    configured: true,
-    configuredBy: 'settings',
-    id: normalizedTargetUser.id,
-    relativeRoot: match.relativeRoot,
-    userRootPath: buildUserMusicRootPath({
-      musicRoot,
-      relativeRoot: match.relativeRoot,
-    }),
-  };
 }

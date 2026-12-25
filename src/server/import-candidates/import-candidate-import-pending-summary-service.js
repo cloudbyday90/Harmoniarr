@@ -114,7 +114,6 @@ export function createImportCandidateImportPendingSummaryService({
     actorUserRole = null,
     candidateIds = null,
     limit,
-    targetUser = null,
   } = {}) {
     const normalizedLimit = normalizeStageSummaryLimit(limit);
     if (Array.isArray(candidateIds) && candidateIds.length === 0) {
@@ -141,7 +140,7 @@ export function createImportCandidateImportPendingSummaryService({
     }
 
     const importPendingCandidates = await Promise.all(importPendingQueue.candidates.map(async (candidate) => {
-      const applyPreview = await resolveApplyPreview({ importCandidateId: candidate.id, targetUser });
+      const applyPreview = await resolveApplyPreview({ importCandidateId: candidate.id });
       const importStatus = resolveImportStatus(applyPreview);
 
       return {
