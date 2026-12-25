@@ -17,7 +17,7 @@
 -->
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import ArtistCard from '../components/media/ArtistCard.vue';
 import AddArtistModal from '../components/media/AddArtistModal.vue';
 import ConfirmRequestModal from '../components/media/ConfirmRequestModal.vue';
@@ -29,11 +29,10 @@ import { useArtworkGridRoving } from '../composables/useArtworkGridRoving.js';
 import { useAddArtistModal } from '../composables/useAddArtistModal.js';
 import { useArtworkBatchResolve } from '../composables/useArtworkBatchResolve.js';
 import { useNetworkSearchWorkflow } from '../composables/useNetworkSearchWorkflow.js';
-import { useReleaseRequest } from '../composables/useReleaseRequest.js';
-import { useRequestUsers } from '../composables/useRequestUsers.js';
+import { useAlbumRequestDialog } from '../composables/useAlbumRequestDialog.js';
+import { useAlbumStatuses } from '../composables/useAlbumStatuses.js';
 import { useSearchMusicWorkflow } from '../composables/useSearchMusicWorkflow.js';
 import { buildArtistDetailLocation } from '../lib/artist-detail-route.js';
-import { getErrorMessage } from '../lib/error-utils.js';
 import {
   getPreferredReleaseArtwork,
 } from '../lib/release-artwork-resolve.js';
@@ -68,14 +67,7 @@ const {
   submitAddArtist,
 } = useAddArtistModal({ monitoring });
 
-const {
-  isRequested,
-  isRequesting,
-  requestRelease,
-} = useReleaseRequest();
-
 const isAdmin = computed(() => sessionStore.state.user?.role === 'admin');
-const { users: requestForUsers, loadUsers: loadRequestForUsers } = useRequestUsers();
 
 const { getResolved: getResolvedArtwork, resolve: resolveArtworkBatch } = useArtworkBatchResolve();
 
@@ -147,54 +139,23 @@ function closeDetailModal() {
   detailRelease.value = null;
 }
 
-const confirmModalOpen = ref(false);
-const confirmRelease = ref(null);
-const confirmRequestedForUserId = ref(null);
-const confirmError = ref(null);
-
-watch(confirmRequestedForUserId, () => {
-  confirmError.value = null;
+const { markRequested, statusOf } = useAlbumStatuses({ getReleases: () => musicReleaseResults.value });
+const {
+  close: closeRequestDialog,
+  confirm: confirmRequest,
+  dialogProps: requestDialogProps,
+  isRequesting,
+  open: openRequestDialog,
+  requestedForUserId,
+} = useAlbumRequestDialog({
+  onRequested: ({ release, requestedForUserId: forUserId }) => {
+    if (forUserId === null) markRequested(release);
+  },
 });
 
-function openConfirmModal(release) {
-  confirmRequestedForUserId.value = null;
-  confirmRelease.value = release;
-  confirmError.value = null;
-  confirmModalOpen.value = true;
-  if (isAdmin.value) {
-    void loadRequestForUsers();
-  }
-}
-
-function closeConfirmModal() {
-  if (!isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value })) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-    confirmError.value = null;
-  }
-}
-
-const confirmIsRequesting = computed(() =>
-  (confirmRelease.value ? isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false),
-);
-
-const confirmIsRequested = computed(() =>
-  (confirmRelease.value ? isRequested(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false),
-);
-
-async function handleConfirmRequest({ requestedForUserId = null } = {}) {
-  if (!confirmRelease.value) {
-    return;
-  }
-
-  confirmError.value = null;
-  const result = await requestRelease(confirmRelease.value, { requestedForUserId });
-  if (result.ok) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-  } else if (!result.skipped) {
-    confirmError.value = getErrorMessage(result.error, 'Request failed. Please try again.');
-  }
+function handleDetailRequested({ releaseGroupMbid, requestedForUserId: forUserId }) {
+  closeDetailModal();
+  if (forUserId === null) markRequested({ releaseGroupId: releaseGroupMbid });
 }
 
 const statusTone = computed(() => buildNetworkStatusTone(slskdStatus.value));
@@ -534,12 +495,12 @@ onBeforeUnmount(() => destroyNetworkWorkflow());
               <li v-for="release in musicReleaseResults" :key="release.id">
                 <ReleaseCard
                   :release="release"
-                  :requested="isRequested(release)"
+                  :album-status="statusOf(release)"
                   :requesting="isRequesting(release)"
                   :local-src="getReleaseArtwork(release)?.url ?? null"
                   :dominant-color="getReleaseArtwork(release)?.dominantColor ?? null"
                   :artwork-asset-id="getReleaseArtwork(release)?.assetId ?? null"
-                  @request="openConfirmModal"
+                  @request="openRequestDialog"
                   @detail="openDetailModal"
                 />
               </li>
@@ -657,15 +618,10 @@ onBeforeUnmount(() => destroyNetworkWorkflow());
     </template>
 
     <ConfirmRequestModal
-      v-model:requested-for-user-id="confirmRequestedForUserId"
-      :open="confirmModalOpen"
-      :release="confirmRelease"
-      :loading="confirmIsRequesting"
-      :requested="confirmIsRequested"
-      :error-message="confirmError"
-      :users="isAdmin ? requestForUsers : []"
-      @confirm="handleConfirmRequest"
-      @close="closeConfirmModal"
+      v-model:requested-for-user-id="requestedForUserId"
+      v-bind="requestDialogProps"
+      @confirm="confirmRequest"
+      @close="closeRequestDialog"
     />
 
     <AddArtistModal
@@ -683,12 +639,13 @@ onBeforeUnmount(() => destroyNetworkWorkflow());
       v-if="detailRelease"
       :open="detailModalOpen"
       :release-group-mbid="detailRelease?.releaseGroup?.id ?? detailRelease?.releaseGroupId ?? ''"
+      :album-status="statusOf(detailRelease)"
       :release-title="detailRelease?.title ?? null"
       :artist-name="detailRelease?.artistCredit?.[0]?.artist?.name ?? detailRelease?.artistCredit ?? null"
       :release-year="detailRelease?.date ? String(detailRelease.date).slice(0, 4) : null"
       :prefer-release-mbid="detailRelease?.id ?? null"
       @close="closeDetailModal"
-      @requested="closeDetailModal"
+      @requested="handleDetailRequested"
     />
   </section>
 </template>

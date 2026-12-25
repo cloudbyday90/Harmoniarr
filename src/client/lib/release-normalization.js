@@ -132,6 +132,18 @@ export function getReleaseRequestKey(release) {
 }
 
 /**
+ * Returns the album's MusicBrainz ID in lowercase, whichever edition the
+ * release is, or null.
+ *
+ * @param {object} release
+ * @returns {string|null}
+ */
+export function getReleaseGroupMbid(release) {
+  const id = release?.releaseGroup?.id ?? release?.releaseGroupId ?? null;
+  return typeof id === 'string' && id ? id.toLowerCase() : null;
+}
+
+/**
  * Returns true if the release has the minimum fields required for a request
  * (non-empty artist name and release title). Releases that fail this check
  * should have their request action disabled.

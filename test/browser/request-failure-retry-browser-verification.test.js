@@ -130,7 +130,8 @@ suite('Request failure and retry-state browser verification', () => {
       const linkedConfirmButton = linkedDialog.getByRole('button', { name: 'Confirm request' });
       await linkedConfirmButton.press('Enter');
       await linkedDialog.waitFor({ state: 'hidden' });
-      await releasesList.getByRole('button', { name: 'Amber — already requested' }).waitFor();
+      await releasesList.getByLabel('Status: Requested').waitFor();
+      assert.equal(await releasesList.getByRole('button', { name: 'Request Amber' }).count(), 0);
 
       fixtureState = await readMetadataBrowserFixtureState(page);
       assert.equal(fixtureState.mediaRequests.length, 2);

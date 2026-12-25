@@ -36,8 +36,8 @@ import { useArtistDetail } from '../composables/useArtistDetail.js';
 import { useArtistDetailArtwork } from '../composables/useArtistDetailArtwork.js';
 import { useManualEditionSelection } from '../composables/useManualEditionSelection.js';
 import { useMissingMusicReleaseWorkflow } from '../composables/useMissingMusicReleaseWorkflow.js';
-import { useReleaseRequest } from '../composables/useReleaseRequest.js';
-import { useRequestUsers } from '../composables/useRequestUsers.js';
+import { useAlbumRequestDialog } from '../composables/useAlbumRequestDialog.js';
+import { useAlbumStatuses } from '../composables/useAlbumStatuses.js';
 import {
   addArtistAcquisitionProfileOptions,
   addArtistContentTypeOptions,
@@ -88,7 +88,6 @@ import {
   formatRelatedArtistScore,
   pluralizeReleaseType,
 } from '../lib/artist-detail-presentation.js';
-import { getErrorMessage } from '../lib/error-utils.js';
 import {
   retryOperatorArtistReconciliation,
   saveOperatorArtistDraft,
@@ -148,64 +147,22 @@ const {
   setOperatorProjection,
 } = useArtistDetail();
 
-const {
-  isRequested,
-  isRequesting,
-  requestRelease,
-} = useReleaseRequest();
-
-const isAdmin = computed(() => sessionStore.state.user?.role === 'admin');
-const { users: requestForUsers, loadUsers: loadRequestForUsers } = useRequestUsers();
-
-const confirmModalOpen = ref(false);
-const confirmRelease = ref(null);
-const confirmRequestedForUserId = ref(null);
-const confirmError = ref(null);
-
-watch(confirmRequestedForUserId, () => {
-  confirmError.value = null;
+const { markRequested, statusOf } = useAlbumStatuses({
+  getReleases: () => releaseGroups.value.map(normalizeReleaseGroupForCard),
 });
-
-function openConfirmModal(release) {
-  confirmRequestedForUserId.value = null;
-  confirmRelease.value = release;
-  confirmError.value = null;
-  confirmModalOpen.value = true;
-  if (isAdmin.value) {
-    void loadRequestForUsers();
-  }
-}
-
-function closeConfirmModal() {
-  if (!isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value })) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-    confirmError.value = null;
-  }
-}
-
-const confirmIsRequesting = computed(() =>
-  (confirmRelease.value ? isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false),
-);
-
-const confirmIsRequested = computed(() =>
-  (confirmRelease.value ? isRequested(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false),
-);
-
-async function handleConfirmRequest({ requestedForUserId = null } = {}) {
-  if (!confirmRelease.value) {
-    return;
-  }
-
-  confirmError.value = null;
-  const result = await requestRelease(confirmRelease.value, { requestedForUserId });
-  if (result.ok) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-  } else if (!result.skipped) {
-    confirmError.value = getErrorMessage(result.error, 'Request failed. Please try again.');
-  }
-}
+const {
+  close: closeRequestDialog,
+  confirm: confirmRequest,
+  dialogProps: requestDialogProps,
+  isRequesting,
+  open: openRequestDialog,
+  requestedForUserId,
+  reset: resetRequestDialog,
+} = useAlbumRequestDialog({
+  onRequested: ({ release, requestedForUserId: forUserId }) => {
+    if (forUserId === null) markRequested(release);
+  },
+});
 
 const detailModalOpen = ref(false);
 const detailRelease = ref(null);
@@ -236,6 +193,11 @@ function closeDetailModal() {
   detailModalOpen.value = false;
   detailRelease.value = null;
   manualEditionSelectionError.value = '';
+}
+
+function handleDetailRequested({ releaseGroupMbid, requestedForUserId: forUserId }) {
+  closeDetailModal();
+  if (forUserId === null) markRequested({ releaseGroupId: releaseGroupMbid });
 }
 
 const artistName = computed(() => (artist.value?.name ?? nameHint.value) || 'Artist');
@@ -627,8 +589,7 @@ watch([mbid, () => sessionStore.state.user?.id], () => {
   retryTask.invalidate();
   reconciliationActionStatus.value = '';
   closeDetailModal();
-  confirmModalOpen.value = false;
-  confirmRelease.value = null;
+  resetRequestDialog();
   pendingBulkSelectionOperation.value = null;
 }, { flush: 'sync' });
 
@@ -1047,12 +1008,12 @@ watch(projection, () => {
                 <template #default="{ release }">
                 <ReleaseCard
                   :release="release"
-                  :requested="isRequested(release)"
+                  :album-status="statusOf(release)"
                   :requesting="isRequesting(release)"
                   :local-src="getReleaseArtwork(release.musicbrainzReleaseGroupId)?.url ?? null"
                   :dominant-color="getReleaseArtwork(release.musicbrainzReleaseGroupId)?.dominantColor ?? null"
                   :artwork-asset-id="getReleaseArtwork(release.musicbrainzReleaseGroupId)?.assetId ?? null"
-                  @request="openConfirmModal"
+                  @request="openRequestDialog"
                   @detail="openDetailModal"
                 >
                   <template v-if="release.manualSelectionPresentation || release.reconciliationPresentation" #details>
@@ -1075,8 +1036,8 @@ watch(projection, () => {
                     </div>
                   </template>
 
-                  <template v-if="canEditOperatorPolicy || release.musicQueueRelease" #actions>
-                    <div v-if="canEditOperatorPolicy" class="artist-detail-selection">
+                  <template v-if="canEditOperatorPolicy" #actions>
+                    <div class="artist-detail-selection">
                       <select
                         class="hx-select artist-detail-selection__select"
                         :value="getDraftReleaseGroupSelectionState(policyDraft, release.sourceReleaseGroup)"
@@ -1174,21 +1135,17 @@ watch(projection, () => {
     </template>
 
     <ConfirmRequestModal
-      v-model:requested-for-user-id="confirmRequestedForUserId"
-      :open="confirmModalOpen"
-      :release="confirmRelease"
-      :loading="confirmIsRequesting"
-      :requested="confirmIsRequested"
-      :error-message="confirmError"
-      :users="isAdmin ? requestForUsers : []"
-      @confirm="handleConfirmRequest"
-      @close="closeConfirmModal"
+      v-model:requested-for-user-id="requestedForUserId"
+      v-bind="requestDialogProps"
+      @confirm="confirmRequest"
+      @close="closeRequestDialog"
     />
 
     <ReleaseDetailModal
       v-if="detailRelease"
       :open="detailModalOpen"
       :release-group-mbid="detailRelease?.releaseGroup?.id ?? detailRelease?.releaseGroupId ?? ''"
+      :album-status="statusOf(detailRelease)"
       :operator-draft="policyDraft"
       :operator-editing-disabled="isSavingPolicy || !policyDraft.monitoring.isMonitored"
       :operator-editing-enabled="canEditOperatorPolicy"
@@ -1203,7 +1160,7 @@ watch(projection, () => {
       :artist-name="artist?.name ?? null"
       :release-year="detailRelease?.date ? String(detailRelease.date).slice(0, 4) : null"
       @close="closeDetailModal"
-      @requested="closeDetailModal"
+      @requested="handleDetailRequested"
       @track-override-change="updateDraftTrackOverride"
       @track-override-repair="repairDraftTrackOverride"
       @manual-edition-selection="selectManualEdition"

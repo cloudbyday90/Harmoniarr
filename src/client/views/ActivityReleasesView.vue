@@ -17,22 +17,19 @@
 -->
 
 <script setup>
-import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onMounted, useTemplateRef } from 'vue';
 import ConfirmRequestModal from '../components/media/ConfirmRequestModal.vue';
 import ActivityResourceState from '../components/activity/ActivityResourceState.vue';
 import ReleaseCard from '../components/media/ReleaseCard.vue';
-import RequestButton from '../components/media/RequestButton.vue';
+import { useAlbumRequestDialog } from '../composables/useAlbumRequestDialog.js';
+import { useAlbumStatuses } from '../composables/useAlbumStatuses.js';
 import { useArtworkGridRoving } from '../composables/useArtworkGridRoving.js';
-import { useReleaseRequest } from '../composables/useReleaseRequest.js';
 import { useReleaseRadar } from '../composables/useReleaseRadar.js';
-import { useRequestUsers } from '../composables/useRequestUsers.js';
-import { getErrorMessage } from '../lib/error-utils.js';
 import {
   buildRecentReleasesCardSubtitle,
   buildUpcomingReleasesCardSubtitle,
   getRadarWindowLabel,
 } from '../lib/release-radar-normalization.js';
-import { sessionStore } from '../state/session.js';
 
 const radar = useReleaseRadar();
 
@@ -48,59 +45,21 @@ useArtworkGridRoving(() => upcomingGridEl.value, {
   count: () => radar.upcoming.value.length,
 });
 
-const {
-  isRequested,
-  isRequesting,
-  requestRelease,
-} = useReleaseRequest();
-
-const isAdmin = computed(() => sessionStore.state.user?.role === 'admin');
-const { users: requestForUsers, loadUsers: loadRequestForUsers } = useRequestUsers();
-
-const confirmModalOpen = ref(false);
-const confirmRelease = ref(null);
-const confirmRequestedForUserId = ref(null);
-const confirmError = ref(null);
-
-watch(confirmRequestedForUserId, () => {
-  confirmError.value = null;
+const { markRequested, statusOf } = useAlbumStatuses({
+  getReleases: () => [...radar.recent.value, ...radar.upcoming.value],
 });
-
-function openConfirmModal(release) {
-  confirmRequestedForUserId.value = null;
-  confirmRelease.value = release;
-  confirmError.value = null;
-  confirmModalOpen.value = true;
-  if (isAdmin.value) void loadRequestForUsers();
-}
-
-function closeConfirmModal() {
-  if (!isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value })) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-    confirmError.value = null;
-  }
-}
-
-const confirmIsRequesting = computed(() =>
-  confirmRelease.value ? isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false,
-);
-
-const confirmIsRequested = computed(() =>
-  confirmRelease.value ? isRequested(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false,
-);
-
-async function handleConfirmRequest({ requestedForUserId = null } = {}) {
-  if (!confirmRelease.value) return;
-  confirmError.value = null;
-  const result = await requestRelease(confirmRelease.value, { requestedForUserId });
-  if (result.ok) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-  } else if (!result.skipped) {
-    confirmError.value = getErrorMessage(result.error, 'Request failed. Please try again.');
-  }
-}
+const {
+  close: closeRequestDialog,
+  confirm: confirmRequest,
+  dialogProps: requestDialogProps,
+  isRequesting,
+  open: openRequestDialog,
+  requestedForUserId,
+} = useAlbumRequestDialog({
+  onRequested: ({ release, requestedForUserId: forUserId }) => {
+    if (forUserId === null) markRequested(release);
+  },
+});
 
 const recentLabel = computed(() =>
   getRadarWindowLabel('recent', radar.windows.value.recentDays),
@@ -166,21 +125,10 @@ onMounted(() => radar.load());
             <li v-for="(release, index) in radar.recent.value" :key="release.metadataReleaseGroupId ?? index">
               <ReleaseCard
                 :release="release"
-                :requested="isRequested(release)"
+                :album-status="statusOf(release)"
                 :requesting="isRequesting(release)"
-                @request="openConfirmModal(release)"
-              >
-                <template #actions>
-                  <RequestButton
-                    :requested="isRequested(release)"
-                    :loading="isRequesting(release)"
-                    :aria-label="isRequested(release)
-                      ? `${release.title ?? 'Release'} — already requested`
-                      : `Request ${release.title ?? 'this release'}`"
-                    @request="openConfirmModal(release)"
-                  />
-                </template>
-              </ReleaseCard>
+                @request="openRequestDialog"
+              />
             </li>
           </ul>
         </div>
@@ -213,21 +161,10 @@ onMounted(() => radar.load());
             <li v-for="(release, index) in radar.upcoming.value" :key="release.metadataReleaseGroupId ?? index">
               <ReleaseCard
                 :release="release"
-                :requested="isRequested(release)"
+                :album-status="statusOf(release)"
                 :requesting="isRequesting(release)"
-                @request="openConfirmModal(release)"
-              >
-                <template #actions>
-                  <RequestButton
-                    :requested="isRequested(release)"
-                    :loading="isRequesting(release)"
-                    :aria-label="isRequested(release)
-                      ? `${release.title ?? 'Release'} — already requested`
-                      : `Request ${release.title ?? 'this release'}`"
-                    @request="openConfirmModal(release)"
-                  />
-                </template>
-              </ReleaseCard>
+                @request="openRequestDialog"
+              />
             </li>
           </ul>
         </div>
@@ -236,14 +173,9 @@ onMounted(() => radar.load());
   </section>
 
   <ConfirmRequestModal
-    v-model:requested-for-user-id="confirmRequestedForUserId"
-    :open="confirmModalOpen"
-    :release="confirmRelease"
-    :loading="confirmIsRequesting"
-    :requested="confirmIsRequested"
-    :error-message="confirmError"
-    :users="isAdmin ? requestForUsers : []"
-    @confirm="handleConfirmRequest"
-    @close="closeConfirmModal"
+    v-model:requested-for-user-id="requestedForUserId"
+    v-bind="requestDialogProps"
+    @confirm="confirmRequest"
+    @close="closeRequestDialog"
   />
 </template>

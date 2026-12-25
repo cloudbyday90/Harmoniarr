@@ -112,11 +112,12 @@ suite('Requester-role request browser verification', () => {
       await confirmDialog.getByRole('button', { name: 'Confirm request' }).press('Enter');
       await confirmDialog.waitFor({ state: 'hidden' });
 
-      const requestedCardButton = releasesList.getByRole('button', {
-        name: 'Music Has the Right to Children — already requested',
-      });
-      await requestedCardButton.waitFor();
-      assert.equal(await requestedCardButton.getAttribute('disabled'), '');
+      await releasesList.getByLabel('Status: Requested').waitFor();
+      assert.equal(await releasesList.getByRole('button', { name: 'Request Music Has the Right to Children' }).count(), 0);
+      await assertLocatorFocused(
+        releasesList.getByRole('button', { name: 'View details for Music Has the Right to Children' }),
+        'Focus should stay on the card when its Request button becomes a label',
+      );
 
       fixtureState = await readMetadataBrowserFixtureState(page);
       assert.equal(fixtureState.mediaRequests.length, 1);

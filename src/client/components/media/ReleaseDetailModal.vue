@@ -21,6 +21,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } fro
 import ArtworkImage from '../ArtworkImage.vue';
 import ReleaseEditionPicker from './ReleaseEditionPicker.vue';
 import ReleaseDetailLoadState from './ReleaseDetailLoadState.vue';
+import RequestStatusPill from './RequestStatusPill.vue';
 import { useReleaseDetail } from '../../composables/useReleaseDetail.js';
 import { useReleaseRequest } from '../../composables/useReleaseRequest.js';
 import { useActiveUsers } from '../../composables/useActiveUsers.js';
@@ -28,6 +29,7 @@ import { sessionStore } from '../../state/session.js';
 import { containDialogTabFocus } from '../../lib/dialog-focus-trap.js';
 import { getErrorMessage } from '../../lib/error-utils.js';
 import { buildAlbumRequestLink } from '../../lib/album-request-link-presentation.js';
+import { describeAlbumStatus } from '../../lib/request-status.js';
 import {
   computeMediaTotalMs,
   formatAlbumRuntime,
@@ -87,6 +89,11 @@ const props = defineProps({
   },
   /** Pre-select a specific edition by release MBID. */
   preferReleaseMbid: {
+    type: String,
+    default: null,
+  },
+  /** Where the album stands for the viewer: 'requested' | 'downloading' | 'in_library'. */
+  albumStatus: {
     type: String,
     default: null,
   },
@@ -276,6 +283,16 @@ const isCurrentlyRequested = computed(() =>
   (releaseForRequest.value ? isRequested(releaseForRequest.value, { requestedForUserId: selectedForUserId.value }) : false),
 );
 
+const isForViewer = computed(() =>
+  selectedForUserId.value === null || selectedForUserId.value === sessionStore.state.user?.id,
+);
+const isInLibrary = computed(() => props.albumStatus === 'in_library');
+/** Shown in place of the button. The viewer's own request never stops them from asking for someone else. */
+const requestStatus = computed(() => {
+  const viewerStatus = isInLibrary.value || isForViewer.value ? props.albumStatus : null;
+  return describeAlbumStatus(viewerStatus ?? (isCurrentlyRequested.value ? 'requested' : null));
+});
+
 const musicBrainzReleaseUrl = computed(() => {
   const mbid = release.value?.musicbrainzReleaseId;
   if (!mbid) return null;
@@ -449,7 +466,10 @@ async function handleRequest() {
   });
   if (result.ok) {
     closeDialogSession();
-    emit('requested', { releaseGroupMbid: props.releaseGroupMbid });
+    emit('requested', {
+      releaseGroupMbid: props.releaseGroupMbid,
+      requestedForUserId: isForViewer.value ? null : selectedForUserId.value,
+    });
   } else if (!result.skipped) {
     requestError.value = getErrorMessage(result.error, 'Request failed. Please try again.');
     await nextTick();
@@ -626,7 +646,7 @@ function handleTrackOverrideRepair(action, trackOverride) {
           <!-- ── Action row ──────────────────────────────────────────── -->
           <div class="rdm-action-row">
             <button
-              v-if="!isCurrentlyRequested"
+              v-if="!requestStatus"
               ref="requestButtonRef"
               type="button"
               class="hx-btn"
@@ -637,9 +657,9 @@ function handleTrackOverrideRepair(action, trackOverride) {
             >
               {{ isCurrentlyRequesting ? 'Requesting…' : 'Request' }}
             </button>
-            <span v-else class="hx-pill" data-tone="success">Requested</span>
+            <RequestStatusPill v-else :label="requestStatus.label" :variant="requestStatus.variant" />
 
-            <div v-if="isAdmin && activeUsers.length >= 2" class="rdm-for-user">
+            <div v-if="isAdmin && activeUsers.length >= 2 && !isInLibrary" class="rdm-for-user">
               <label class="rdm-for-user__label" for="rdm-for-user-select">For</label>
               <select
                 id="rdm-for-user-select"

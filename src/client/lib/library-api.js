@@ -141,6 +141,12 @@ export function fetchLibraryFilterOptions() {
   return apiRequest('/api/v1/library/filter-options');
 }
 
+/** Statuses for the signed-in person, by lowercase MusicBrainz release group ID. */
+export function fetchAlbumStatuses({ releaseGroupIds, signal }) {
+  const query = new URLSearchParams({ releaseGroupIds: releaseGroupIds.join(',') });
+  return apiRequest(`/api/v1/library/album-statuses?${query}`, signal ? { signal } : {});
+}
+
 export function fetchReleaseRadar({ recentDays, upcomingDays, limit, signal } = {}) {
   const params = new URLSearchParams();
   if (recentDays != null) params.set('recentDays', String(recentDays));

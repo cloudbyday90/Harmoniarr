@@ -17,23 +17,21 @@
 -->
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
 import { RouterLink } from 'vue-router';
 import ArtistCard from '../media/ArtistCard.vue';
 import ConfirmRequestModal from '../media/ConfirmRequestModal.vue';
 import EmptyState from '../EmptyState.vue';
 import GridControls from '../GridControls.vue';
 import ReleaseCard from '../media/ReleaseCard.vue';
-import RequestButton from '../media/RequestButton.vue';
+import { useAlbumRequestDialog } from '../../composables/useAlbumRequestDialog.js';
+import { useAlbumStatuses } from '../../composables/useAlbumStatuses.js';
 import { useArtworkGridRoving } from '../../composables/useArtworkGridRoving.js';
 import { useGridState } from '../../composables/useGridState.js';
 import { useActivityFeed } from '../../composables/useActivityFeed.js';
 import { useMonitoredArtistSummaries } from '../../composables/useMonitoredArtistSummaries.js';
 import { useReleaseRadar } from '../../composables/useReleaseRadar.js';
-import { useReleaseRequest } from '../../composables/useReleaseRequest.js';
-import { useRequestUsers } from '../../composables/useRequestUsers.js';
 import { buildArtistDetailLocation } from '../../lib/artist-detail-route.js';
-import { getErrorMessage } from '../../lib/error-utils.js';
 import { formatActivityEventTime, getActivityEventDetail, getActivityEventLabel } from '../../lib/activity-event-normalization.js';
 import { getRadarWindowLabel } from '../../lib/release-radar-normalization.js';
 import { sessionStore } from '../../state/session.js';
@@ -57,59 +55,19 @@ const radarStrip = computed(() => [
 ].slice(0, 8));
 const hasRadar = computed(() => radarStrip.value.length > 0);
 
+const { markRequested, statusOf } = useAlbumStatuses({ getReleases: () => radarStrip.value });
 const {
-  isRequested,
+  close: closeRequestDialog,
+  confirm: confirmRequest,
+  dialogProps: requestDialogProps,
   isRequesting,
-  requestRelease,
-} = useReleaseRequest();
-
-const isAdmin = computed(() => sessionStore.state.user?.role === 'admin');
-const { users: requestForUsers, loadUsers: loadRequestForUsers } = useRequestUsers();
-
-const confirmModalOpen = ref(false);
-const confirmRelease = ref(null);
-const confirmRequestedForUserId = ref(null);
-const confirmError = ref(null);
-
-watch(confirmRequestedForUserId, () => {
-  confirmError.value = null;
+  open: openRequestDialog,
+  requestedForUserId,
+} = useAlbumRequestDialog({
+  onRequested: ({ release, requestedForUserId: forUserId }) => {
+    if (forUserId === null) markRequested(release);
+  },
 });
-
-function openConfirmModal(release) {
-  confirmRequestedForUserId.value = null;
-  confirmRelease.value = release;
-  confirmError.value = null;
-  confirmModalOpen.value = true;
-  if (isAdmin.value) void loadRequestForUsers();
-}
-
-function closeConfirmModal() {
-  if (!isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value })) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-    confirmError.value = null;
-  }
-}
-
-const confirmIsRequesting = computed(() =>
-  confirmRelease.value ? isRequesting(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false,
-);
-
-const confirmIsRequested = computed(() =>
-  confirmRelease.value ? isRequested(confirmRelease.value, { requestedForUserId: confirmRequestedForUserId.value }) : false,
-);
-
-async function handleConfirmRequest({ requestedForUserId = null } = {}) {
-  if (!confirmRelease.value) return;
-  confirmError.value = null;
-  const result = await requestRelease(confirmRelease.value, { requestedForUserId });
-  if (result.ok) {
-    confirmModalOpen.value = false;
-    confirmRelease.value = null;
-  } else if (!result.skipped) {
-    confirmError.value = getErrorMessage(result.error, 'Request failed. Please try again.');
-  }
-}
 
 const radarStripLabel = computed(() => {
   if (radar.hasRecent.value && radar.hasUpcoming.value) return 'New and upcoming releases';
@@ -242,22 +200,11 @@ onBeforeUnmount(() => {
             v-for="(release, index) in radarStrip"
             :key="release.metadataReleaseGroupId ?? index"
             :release="release"
-            :requested="isRequested(release)"
+            :album-status="statusOf(release)"
             :requesting="isRequesting(release)"
             class="radar-strip-card"
-            @request="openConfirmModal(release)"
-          >
-            <template #actions>
-              <RequestButton
-                :requested="isRequested(release)"
-                :loading="isRequesting(release)"
-                :aria-label="isRequested(release)
-                  ? `${release.title ?? 'Release'} — already requested`
-                  : `Request ${release.title ?? 'this release'}`"
-                @request="openConfirmModal(release)"
-              />
-            </template>
-          </ReleaseCard>
+            @request="openRequestDialog"
+          />
         </div>
       </section>
       <div class="requester-home-controls">
@@ -361,15 +308,10 @@ onBeforeUnmount(() => {
   </section>
 
   <ConfirmRequestModal
-    v-model:requested-for-user-id="confirmRequestedForUserId"
-    :open="confirmModalOpen"
-    :release="confirmRelease"
-    :loading="confirmIsRequesting"
-    :requested="confirmIsRequested"
-    :error-message="confirmError"
-    :users="isAdmin ? requestForUsers : []"
-    @confirm="handleConfirmRequest"
-    @close="closeConfirmModal"
+    v-model:requested-for-user-id="requestedForUserId"
+    v-bind="requestDialogProps"
+    @confirm="confirmRequest"
+    @close="closeRequestDialog"
   />
 </template>
 

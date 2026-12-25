@@ -17,17 +17,19 @@
 -->
 
 <script setup>
-import { computed, toRef, useTemplateRef } from 'vue';
+import { computed, nextTick, toRef, useTemplateRef, watch } from 'vue';
 import ArtworkImage from '../ArtworkImage.vue';
 import RequestButton from './RequestButton.vue';
+import RequestStatusPill from './RequestStatusPill.vue';
 import { canRequestRelease, getReleaseArtistName, getReleaseTitle, getReleaseYear } from '../../lib/release-normalization.js';
+import { describeAlbumStatus } from '../../lib/request-status.js';
 import { useArtworkColor } from '../../composables/useArtworkColor.js';
 
 /**
  * ReleaseCard — presentational artwork-first release card.
  *
- * Displays release artwork, title, artist, and metadata. Exposes a default
- * request action via RequestButton and an `actions` slot for custom overrides.
+ * Displays release artwork, title, artist, and metadata, then the album's
+ * status label or a Request button. The `actions` slot replaces the button.
  *
  * Does not call APIs or show toasts directly. All actions are surfaced as
  * events for the parent to handle.
@@ -38,10 +40,13 @@ const props = defineProps({
     type: Object,
     required: true,
   },
-  /** Whether this release has already been successfully requested. */
-  requested: {
-    type: Boolean,
-    default: false,
+  /**
+   * Where the album stands for the viewer: 'requested' | 'downloading' |
+   * 'in_library'. When set, its label replaces the Request button.
+   */
+  albumStatus: {
+    type: String,
+    default: null,
   },
   /** Whether a request operation is currently in progress for this release. */
   requesting: {
@@ -130,6 +135,17 @@ const meta = computed(() => {
   return parts.join(' · ');
 });
 
+const status = computed(() => describeAlbumStatus(props.albumStatus));
+
+// The Request button disappears when a label replaces it. Keep keyboard focus on the card.
+const primaryAction = useTemplateRef('primaryAction');
+const actions = useTemplateRef('actions');
+watch(status, async (current) => {
+  if (!current || !actions.value?.contains(document.activeElement)) return;
+  await nextTick();
+  if (document.activeElement === document.body) primaryAction.value?.focus({ preventScroll: true });
+});
+
 function handleRequest() {
   emit('request', props.release);
 }
@@ -177,6 +193,7 @@ const accentStyle = computed(() => {
          a div[role=button] — the W3C/Livefront-sanctioned fallback — with explicit
          Enter/Space activation. The actions slot is a sibling, never nested. -->
     <div
+      ref="primaryAction"
       class="hx-media-card__link-area"
       role="button"
       tabindex="0"
@@ -199,16 +216,15 @@ const accentStyle = computed(() => {
       </div>
     </div>
     <slot name="details" />
-    <div class="hx-media-card__actions">
+    <div ref="actions" class="hx-media-card__actions">
+      <RequestStatusPill v-if="status" :label="status.label" :variant="status.variant" />
       <slot name="actions">
         <RequestButton
-          :requested="requested"
+          v-if="!status"
           :loading="requesting"
           :disabled="disabled"
           :unavailable="!isRequestable"
-          :aria-label="requested
-            ? `${releaseTitle ?? 'This release'} — already requested`
-            : `Request ${releaseTitle ?? 'this release'}`"
+          :aria-label="`Request ${releaseTitle ?? 'this release'}`"
           @request="handleRequest"
         />
       </slot>

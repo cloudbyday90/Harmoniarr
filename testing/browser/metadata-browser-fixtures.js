@@ -663,6 +663,29 @@ export async function readMetadataBrowserFixtureState(page) {
   });
 }
 
+async function updateMetadataBrowserFixtureState(page, changes) {
+  await page.evaluate((value) => {
+    const fixtureStateStorageKey = 'harmoniarr:metadata-browser-fixture-state:v1';
+    const state = JSON.parse(globalThis.sessionStorage.getItem(fixtureStateStorageKey) ?? '{}');
+    globalThis.sessionStorage.setItem(fixtureStateStorageKey, JSON.stringify({ ...state, ...value }));
+  }, changes);
+}
+
+/** Moves a recorded request along: `code` is the server's fulfillment code, such as `downloading`. */
+export async function setMetadataMediaRequestProgress(page, mediaRequestId, code) {
+  const { mediaRequests = [] } = await readMetadataBrowserFixtureState(page);
+  await updateMetadataBrowserFixtureState(page, {
+    mediaRequests: mediaRequests.map((mediaRequest) => (mediaRequest.id === mediaRequestId
+      ? { ...mediaRequest, fulfillmentStatus: { code, detail: null, label: code, occurredAt: mediaRequest.updatedAt, tone: 'held' } }
+      : mediaRequest)),
+  });
+}
+
+/** Makes every album status lookup answer 500 until it is turned off again. */
+export async function setAlbumStatusLookupFailing(page, albumStatusLookupFails) {
+  await updateMetadataBrowserFixtureState(page, { albumStatusLookupFails });
+}
+
 export async function queueMetadataMediaRequestFailure(page, failure = {}) {
   await page.evaluate((queuedFailure) => {
     const fixtureStateStorageKey = 'harmoniarr:metadata-browser-fixture-state:v1';
@@ -1407,6 +1430,20 @@ export async function installMetadataBrowserFixtures(browserContext, {
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     }
 
+    async function buildAlbumStatuses(releaseGroupIds) {
+      const viewer = await resolveCurrentSessionUser();
+      const statusByCode = { downloading: 'downloading', fulfilled: 'in_library', import_pending: 'downloading' };
+      return Object.fromEntries(listRecordedMediaRequestReadModels()
+        .filter((mediaRequest) => mediaRequest.requestState !== 'cancelled'
+          && mediaRequest.requestedForUser.id === viewer?.id
+          && releaseGroupIds.includes(mediaRequest.matchedMetadataReleaseGroupId))
+        .map((mediaRequest) => [
+          mediaRequest.matchedMetadataReleaseGroupId,
+          statusByCode[mediaRequest.fulfillmentStatus.code] ?? 'requested',
+        ])
+        .reverse());
+    }
+
     function buildMediaRequestSummaryPayload(mediaRequests) {
       const totalRequests = mediaRequests.length;
       const alreadyExists = mediaRequests
@@ -1482,7 +1519,7 @@ export async function installMetadataBrowserFixtures(browserContext, {
         releaseTitle: payload.releaseTitle,
         requestKey,
         requestKind: payload.requestKind ?? 'release',
-        requestState: linked ? 'already_exists' : 'needs_fetch',
+        requestState: 'needs_fetch',
         requestedByUser: normalizeRequestUser(requestedByUser),
         requestedForUser: normalizeRequestUser(requestedForUser, requestedByUser),
         requestedForUserId: payload.requestedForUserId ?? null,
@@ -2466,6 +2503,16 @@ export async function installMetadataBrowserFixtures(browserContext, {
           mediaRequest,
           ok: true,
         }, 201);
+      }
+
+      if (method === 'GET' && path === '/api/v1/library/album-statuses') {
+        if (loadFixtureState().albumStatusLookupFails) {
+          return buildJsonResponse({ error: { code: 'internal_error', message: 'Lookup failed.' }, ok: false }, 500);
+        }
+        return buildJsonResponse({
+          ok: true,
+          statuses: await buildAlbumStatuses(url.searchParams.get('releaseGroupIds').split(',')),
+        });
       }
 
       if (method === 'GET' && path === '/api/v1/library/media-request-summary') {
