@@ -34,6 +34,17 @@ Two endpoints are gone and now return 404:
 The second row replaces a limit accepted in the design, which said an admin
 could finish such a download. No screen allowed that.
 
+## Fixed afterwards
+
+- **One bad song download hid the others.** A song download can stop passing its
+  checks, for example when one of the two people sharing it is disabled, or the
+  file already delivered is changed or deleted. The list of finished downloads
+  then did not load, and adding everything at once stopped too. The list of
+  selected matches and "Start download run" had the same fault. Now only
+  that download is marked "Blocked", with a reason, and the others carry on. It
+  becomes ready again by itself if the person or the file comes back. Other errors,
+  such as a database failure, are still shown as errors.
+
 ## Different from the plan
 
 The plan had the album window show "You requested this" straight after a request.
@@ -83,10 +94,6 @@ old backup, upgrading a real installation, and
   is overwritten, but the second person's request stays open. This was already so
   for people without a personal folder; it now applies to everyone. It was found
   by reading the code and has not been reproduced. Full albums are not affected.
-- **One bad song download can hide the others.** If a half-finished shared song
-  download fails its checks, for example because one of the two people was
-  disabled, the list of finished downloads does not load until that is put right.
-  This is older than this change.
 - **Followers who arrive second are not listed.** If someone has already asked for
   an album, a follower of the artist gets no request of their own, so no name.
 - **Plex decides who can play what.** The names are a record, not a permission.
