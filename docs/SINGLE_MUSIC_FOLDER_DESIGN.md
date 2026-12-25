@@ -1,7 +1,7 @@
 # One shared music folder: design
 
-Date: 2026-12-24. Status: **direction approved by the owner; plan awaiting
-review**. See the [build plan](superpowers/plans/2026-12-24-single-music-folder.md).
+Date: 2026-12-24. Status: **approved 2026-12-24**. See the
+[build plan](superpowers/plans/2026-12-24-single-music-folder.md).
 
 ## Why
 
