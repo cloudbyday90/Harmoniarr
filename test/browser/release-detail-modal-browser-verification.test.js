@@ -17,6 +17,7 @@ import {
   installMetadataBrowserFixtures,
   markBoardsOfCanadaAddedInMetadataBrowserFixture,
   markBoardsTrackOverrideReviewNeededInMetadataBrowserFixture,
+  setAlbumRequestersInMetadataBrowserFixture,
 } from '../../testing/browser/metadata-browser-fixtures.js';
 import { bootstrapAdminThroughUi } from '../../testing/browser/operator-browser-helpers.js';
 import {
@@ -348,6 +349,40 @@ suite('Release Detail modal browser verification', () => {
       assert.equal(await dialog.getByText('Obsolete response', { exact: true }).count(), 0);
       await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     }, { scenarioName: 'release_detail_close_reopen' });
+  });
+
+  test('Release Detail shows who asked for the album, with names only when the server sends them', {
+    timeout: integrationRuntimeConfig.scenarioTimeoutMs,
+  }, async (t) => {
+    if (runtimeUnavailableReason) { t.skip(runtimeUnavailableReason); return; }
+    await browserRuntime.runScenario(async ({ baseUrl, browserContext, page }) => {
+      const requestState = { requestId: 'request-1', requestedAt: '2026-08-25T12:00:00.000Z', status: 'needs_fetch' };
+      await installMetadataBrowserFixtures(browserContext);
+      await bootstrapAdminThroughUi(page, { baseUrl });
+      await markBoardsOfCanadaAddedInMetadataBrowserFixture(page);
+      const reopen = async (nextAnswer) => {
+        await setAlbumRequestersInMetadataBrowserFixture(page, nextAnswer);
+        const { dialog } = await openMusicHasTheRightToChildrenDialog({ baseUrl, page });
+        await dialog.getByRole('button', { exact: true, name: 'Request' }).waitFor();
+        return dialog;
+      };
+
+      let dialog = await reopen({ requesters: ['alice', 'bob'], requestState });
+      await dialog.getByText('You requested this', { exact: true }).waitFor();
+      await dialog.getByText('Requested by alice, bob', { exact: true }).waitFor();
+      for (const width of [1280, 390]) {
+        await page.setViewportSize({ height: 800, width });
+        assert.equal(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth), true, `No sideways scrolling at ${width}`);
+      }
+      await page.setViewportSize({ height: 720, width: 1280 });
+
+      dialog = await reopen({ requestState });
+      await dialog.getByText('You requested this', { exact: true }).waitFor();
+      assert.equal(await dialog.getByText(/^Requested by/u).count(), 0);
+
+      dialog = await reopen({ requesters: [] });
+      assert.equal(await dialog.getByText(/^(?:You requested|Requested by)/u).count(), 0);
+    }, { scenarioName: 'release_detail_requesters' });
   });
 
 });

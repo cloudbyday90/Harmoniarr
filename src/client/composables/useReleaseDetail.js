@@ -43,6 +43,7 @@ export function useReleaseDetail({
   const allReleases = editionPages.results;
   let activeGroup = null;
   const requestState = ref(null);
+  const requesters = ref([]);
   const source = ref(null);
   const loading = ref(false);
   const error = ref(null);
@@ -61,6 +62,7 @@ export function useReleaseDetail({
     ownership.value = null;
 
     requestState.value = null;
+    requesters.value = [];
     source.value = null;
   }
 
@@ -104,6 +106,7 @@ export function useReleaseDetail({
       editionPages.accept(releaseGroupMbid, Array.isArray(data?.allReleases) ? data.allReleases : [], data?.editionPage);
       if (data?.release) editionPages.merge([data.release]);
       requestState.value = data?.requestState ?? null;
+      requesters.value = Array.isArray(data?.requesters) ? data.requesters : [];
       source.value = data?.source ?? null;
     } catch (err) {
       if (token !== generation || signal.aborted || err?.name === 'AbortError') return;
@@ -157,6 +160,7 @@ export function useReleaseDetail({
     loadMoreEditions: () => !loading.value && !isSavingCanonical.value && !error.value
       ? editionPages.loadMore() : Promise.resolve(false),
     requestState: readonly(requestState),
+    requesters: readonly(requesters),
     source: readonly(source),
     loading: readonly(loading),
     error: readonly(error),

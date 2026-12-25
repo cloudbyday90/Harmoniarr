@@ -326,3 +326,25 @@ for (const releaseGroup of [null, { id: 'rg-empty' }]) {
     assert.equal(result.allReleases[0].musicbrainzReleaseId, 'mb-sessions');
   });
 }
+
+test('getReleaseGroupTracklist fills in who asked when a known album comes from MusicBrainz, with names only on request', async () => {
+  const requested = { id: 'req-1', request_state: 'needs_fetch', created_at: '2026-01-01T00:00:00Z' };
+  const pool = {
+    query: async (sql) => {
+      if (sql.includes('app_users')) return { rows: [{ username: 'alice' }, { username: 'bob' }] };
+      if (sql.includes('FROM media_requests')) return { rows: [requested] };
+      return { rows: sql.includes('metadata_releases') ? [] : [{ id: 'rg-empty' }] };
+    },
+  };
+  const service = createReleaseGroupTracklistService({
+    getPoolFn: async () => pool,
+    musicBrainzCatalogService: { getReleaseGroupReleases: async () => ({ results: [], total: 0 }) },
+  });
+  const forAdmin = await service.getReleaseGroupTracklist({ includeRequesterNames: true, releaseGroupMbid: 'mb-rg-1', sessionUserId: 'user-1' });
+  const forOthers = await service.getReleaseGroupTracklist({ releaseGroupMbid: 'mb-rg-1', sessionUserId: 'user-1' });
+
+  assert.equal(forAdmin.source, 'musicbrainz');
+  assert.deepEqual(forAdmin.requesters, ['alice', 'bob']);
+  assert.equal(forOthers.requestState.requestId, 'req-1');
+  assert.equal(Object.hasOwn(forOthers, 'requesters'), false);
+});

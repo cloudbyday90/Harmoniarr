@@ -645,6 +645,16 @@ export async function markBoardsTrackOverrideReviewNeededInMetadataBrowserFixtur
   });
 }
 
+/** Sets who asked for every album: the `requestState` and `requesters` the server would send. */
+export async function setAlbumRequestersInMetadataBrowserFixture(page, albumRequesters) {
+  await page.evaluate((value) => {
+    const fixtureStateStorageKey = 'harmoniarr:metadata-browser-fixture-state:v1';
+    const rawState = globalThis.sessionStorage.getItem(fixtureStateStorageKey);
+    const state = rawState ? JSON.parse(rawState) : {};
+    globalThis.sessionStorage.setItem(fixtureStateStorageKey, JSON.stringify({ ...state, albumRequesters: value }));
+  }, albumRequesters);
+}
+
 export async function readMetadataBrowserFixtureState(page) {
   return page.evaluate(() => {
     const fixtureStateStorageKey = 'harmoniarr:metadata-browser-fixture-state:v1';
@@ -978,6 +988,7 @@ export async function installMetadataBrowserFixtures(browserContext, {
         autechreIsAdded: false,
         boardsIsAdded: false,
         boardsOperatorProjection: operatorProjectionsByMusicBrainzId['mb-artist-boards'],
+        albumRequesters: null,
         boardsTrackOverrideReviewNeeded: false,
         importReviewApplyPreviewById: {},
         importReviewApplySummary: null,
@@ -1111,6 +1122,7 @@ export async function installMetadataBrowserFixtures(browserContext, {
         autechreIsAdded: state.autechreIsAdded,
         boardsIsAdded: state.boardsIsAdded,
         boardsOperatorProjection: state.boardsOperatorProjection,
+        albumRequesters: state.albumRequesters,
         boardsTrackOverrideReviewNeeded: state.boardsTrackOverrideReviewNeeded,
         importReviewApplyPreviewById: state.importReviewApplyPreviewById,
         importReviewApplySummary: state.importReviewApplySummary,
@@ -2986,7 +2998,7 @@ export async function installMetadataBrowserFixtures(browserContext, {
         );
         const tracklist = resolveFixtureTracklist(releaseGroupId, url.searchParams);
         if (tracklist) {
-          return buildJsonResponse(clone(tracklist));
+          return buildJsonResponse({ ...clone(tracklist), ...state.albumRequesters });
         }
       }
 

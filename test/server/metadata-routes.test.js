@@ -1394,6 +1394,7 @@ test('metadata release-group tracklist route returns the shared tracklist payloa
       preferReleaseMbid: 'mb-release-1',
       preferReleaseId: null,
       sessionUserId: 'user-1',
+      includeRequesterNames: false,
     });
     assert.deepEqual(payload, {
       ok: true,
@@ -1540,4 +1541,23 @@ test('operator discography route uses the session actor and returns only effecti
     assert.equal((await fetch(`${baseUrl}/api/v1/metadata/artists/artist/operator/discography`)).status, 401);
   });
   assert.equal(getOperatorArtistDiscography.mock.callCount(), 1);
+});
+
+test('metadata tracklist route asks for requester names only for admins', async (t) => {
+  for (const [role, expected] of [['admin', true], ['operator', false], ['requester', false]]) {
+    const getReleaseGroupTracklist = t.mock.fn(async ({ includeRequesterNames }) => ({
+      allReleases: [], media: [], ownership: null, release: null, requestState: null, source: 'local',
+      ...(includeRequesterNames ? { requesters: ['alice'] } : {}),
+    }));
+    const app = createMetadataRouteTestApp({
+      getReleaseGroupTracklist,
+      requireSession: async () => ({ appUserId: 'user-1', user: { role } }),
+    });
+
+    await withServer(app, async (baseUrl) => {
+      const payload = await (await fetch(`${baseUrl}/api/v1/metadata/musicbrainz/release-groups/mb-rg-1/tracklist`)).json();
+      assert.equal(getReleaseGroupTracklist.mock.calls[0].arguments[0].includeRequesterNames, expected, role);
+      assert.deepEqual(payload.requesters, expected ? ['alice'] : undefined, role);
+    });
+  }
 });

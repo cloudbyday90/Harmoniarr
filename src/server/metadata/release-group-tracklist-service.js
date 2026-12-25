@@ -137,10 +137,12 @@ async function getOwnedRecordingIds(releaseId, pool) {
   return new Set(rows.map((r) => r.metadata_recording_id).filter(Boolean));
 }
 
-/**
- * Queries the latest active media_request for a session user scoped to a
- * release group.
- */
+// Any edition counts as the album; a request for one song does not.
+const asksForAlbum = `media_requests.matched_metadata_release_group_id = $1
+        AND media_requests.request_kind = 'release'
+        AND media_requests.request_state NOT IN ('cancelled', 'failed')`;
+
+/** Returns the viewer's own latest request for the album, whoever made it for them. */
 async function getRequestState(releaseGroupId, sessionUserId, pool) {
   if (!sessionUserId) return null;
 
@@ -148,12 +150,12 @@ async function getRequestState(releaseGroupId, sessionUserId, pool) {
     `
       SELECT id, request_state, created_at
       FROM media_requests
-      WHERE (requested_by_user_id = $1 OR requested_for_user_id = $1)
-        AND matched_metadata_release_group_id = $2
+      WHERE ${asksForAlbum}
+        AND media_requests.requested_for_user_id = $2
       ORDER BY created_at DESC
       LIMIT 1
     `,
-    [sessionUserId, releaseGroupId],
+    [releaseGroupId, sessionUserId],
   );
 
   if (rows.length === 0) return null;
@@ -163,6 +165,25 @@ async function getRequestState(releaseGroupId, sessionUserId, pool) {
     requestId: rows[0].id,
     requestedAt: rows[0].created_at,
   };
+}
+
+/** Returns the username of everyone the album was requested for. */
+async function listRequesterNames(releaseGroupId, pool) {
+  const { rows } = await pool.query(
+    `
+      SELECT app_users.username
+      FROM app_users
+      WHERE EXISTS (
+        SELECT 1 FROM media_requests
+        WHERE ${asksForAlbum}
+        AND media_requests.requested_for_user_id = app_users.id
+      )
+      ORDER BY lower(app_users.username), app_users.username
+    `,
+    [releaseGroupId],
+  );
+
+  return rows.map((row) => row.username);
 }
 
 /**
@@ -196,20 +217,32 @@ export function createReleaseGroupTracklistService({
   musicBrainzCatalogService = createMusicBrainzCatalogService(),
   importMusicBrainzReleaseGroup = null,
 } = {}) {
+  /** Requester names are for admins only, so callers must ask for them. */
   async function getReleaseGroupTracklist({
     releaseGroupMbid,
     preferReleaseMbid = null,
     preferReleaseId = null,
     sessionUserId = null,
+    includeRequesterNames = false,
   }) {
     const pool = await getPoolFn();
-
-    // ── Local path ───────────────────────────────────────────────────────────
     const releaseGroup = await getMetadataReleaseGroupByMusicBrainzReleaseGroupId(
       releaseGroupMbid,
       pool,
     );
+    const tracklist = await loadTracklist({ releaseGroup, releaseGroupMbid, preferReleaseMbid, preferReleaseId, pool });
 
+    return {
+      ...tracklist,
+      requestState: releaseGroup ? await getRequestState(releaseGroup.id, sessionUserId, pool) : null,
+      ...(includeRequesterNames
+        ? { requesters: releaseGroup ? await listRequesterNames(releaseGroup.id, pool) : [] }
+        : {}),
+    };
+  }
+
+  async function loadTracklist({ releaseGroup, releaseGroupMbid, preferReleaseMbid, preferReleaseId, pool }) {
+    // ── Local path ───────────────────────────────────────────────────────────
     if (releaseGroup) {
       const releaseRows = await listReleasesWithCanonicalByReleaseGroupId(releaseGroup.id, pool);
 
@@ -248,16 +281,12 @@ export function createReleaseGroupTracklistService({
         mapMedium(mediumRow, tracksByMediumId.get(mediumRow.id) ?? []),
       );
 
-      const [requestState] = await Promise.all([
-        getRequestState(releaseGroup.id, sessionUserId, pool),
-      ]);
 
       return {
         release: mapTracklistRelease(targetRow),
         media,
         ownership,
         allReleases: releaseRows.map(mapTracklistRelease),
-        requestState,
         source: 'local',
       };
     }
@@ -302,7 +331,6 @@ export function createReleaseGroupTracklistService({
         media: [],
         ownership: null,
         allReleases: [],
-        requestState: null,
         source: 'musicbrainz',
         editionPage,
       };
@@ -313,7 +341,6 @@ export function createReleaseGroupTracklistService({
       media: [],
       ownership: null,
       allReleases: mbReleases.map(mapRemoteTracklistRelease),
-      requestState: null,
       source: 'musicbrainz',
       editionPage,
     };

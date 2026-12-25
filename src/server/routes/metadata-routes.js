@@ -570,6 +570,7 @@ export function registerMetadataRoutes(app, {
       preferReleaseMbid: request.query.preferReleaseMbid ?? null,
       preferReleaseId: request.query.preferReleaseId ?? null,
       sessionUserId: session.appUserId,
+      includeRequesterNames: session.user?.role === 'admin',
     });
 
     response.json({
@@ -579,6 +580,7 @@ export function registerMetadataRoutes(app, {
       ownership: result.ownership,
       allReleases: result.allReleases,
       requestState: result.requestState,
+      ...(result.requesters ? { requesters: result.requesters } : {}),
       source: result.source,
       ...(result.editionPage ? { editionPage: result.editionPage } : {}),
     });

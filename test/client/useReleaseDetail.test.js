@@ -327,3 +327,17 @@ for (const message of ['', '   ']) {
     assert.equal(detail.error.value, null);
   });
 }
+
+test('useReleaseDetail keeps who asked for the album until another album loads', async () => {
+  const requestState = { requestId: 'req-1', status: 'needs_fetch' };
+  const responses = [makeTracklistResponse({ requesters: ['alice'], requestState }), makeTracklistResponse()];
+  const detail = useReleaseDetail({ fetchTracklist: async () => responses.shift() });
+
+  await detail.load('mb-rg-1');
+  assert.deepEqual(detail.requesters.value, ['alice']);
+  assert.deepEqual(detail.requestState.value, requestState);
+
+  await detail.load('mb-rg-2');
+  assert.deepEqual(detail.requesters.value, []);
+  assert.equal(detail.requestState.value, null);
+});

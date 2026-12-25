@@ -27,6 +27,7 @@ import { useActiveUsers } from '../../composables/useActiveUsers.js';
 import { sessionStore } from '../../state/session.js';
 import { containDialogTabFocus } from '../../lib/dialog-focus-trap.js';
 import { getErrorMessage } from '../../lib/error-utils.js';
+import { buildAlbumRequestLink } from '../../lib/album-request-link-presentation.js';
 import {
   computeMediaTotalMs,
   formatAlbumRuntime,
@@ -173,6 +174,8 @@ const {
   editionsLoadedCount,
   canLoadMoreEditions,
   loadMoreEditions,
+  requestState,
+  requesters,
   source,
   loading,
   error,
@@ -223,6 +226,11 @@ const showOwnershipCallout = computed(() => {
   const o = ownership.value;
   return o !== null && o.matchedTrackCount > 0 && o.matchedTrackCount < o.expectedTrackCount;
 });
+
+const requestLink = computed(() => buildAlbumRequestLink({
+  requesters: requesters.value,
+  requestState: requestState.value,
+}));
 
 const currentRelease = computed(() => release.value);
 const isCurrentEditionManuallySelected = computed(() =>
@@ -643,6 +651,11 @@ function handleTrackOverrideRepair(action, trackOverride) {
                 <option v-for="u in activeUsers" :key="u.id" :value="u.id">{{ u.username }}</option>
               </select>
             </div>
+          </div>
+
+          <div v-if="requestLink.own || requestLink.names" class="rdm-request-link">
+            <p v-if="requestLink.own">{{ requestLink.own }}</p>
+            <p v-if="requestLink.names">{{ requestLink.names }}</p>
           </div>
 
           <p v-if="requestError" class="rdm-error" role="alert">{{ requestError }}</p>
@@ -1079,6 +1092,16 @@ function handleTrackOverrideRepair(action, trackOverride) {
   align-items: center;
   gap: var(--hx-space-3);
   flex-wrap: wrap;
+}
+
+.rdm-request-link {
+  color: var(--hx-text-muted);
+  font-size: var(--hx-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.rdm-request-link p {
+  margin: 0;
 }
 
 .rdm-for-user {
