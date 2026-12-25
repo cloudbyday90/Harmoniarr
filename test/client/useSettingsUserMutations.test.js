@@ -28,9 +28,7 @@ test('useSettingsUserMutations toEditableUser adds editing state', () => {
   assert.equal(editable.username, 'alice');
   assert.equal(editable.pendingRole, 'admin');
   assert.equal(editable.pendingIsDisabled, false);
-  assert.equal(editable.pendingManagedLibraryRelativeRoot, '');
   assert.equal(editable.saving, false);
-  assert.equal(editable.provisioning, false);
   assert.equal(editable.resettingPassword, false);
   assert.equal(editable.issuingClaimCode, false);
   assert.equal(editable.unlinkingPlex, false);
@@ -51,29 +49,18 @@ test('useSettingsUserMutations toEditableUser accepts overrides', () => {
   assert.equal(editable.claimCodeExpiresAt, '2026-06-01T00:00:00Z');
 });
 
-test('useSettingsUserMutations toEditableUser handles null managedLibraryRelativeRoot', () => {
-  const deps = createDependencies();
-  const { toEditableUser } = useSettingsUserMutations(deps);
-
-  const editable = toEditableUser({ id: 'u-1', role: 'admin', isDisabled: false, managedLibraryRelativeRoot: null });
-
-  assert.equal(editable.pendingManagedLibraryRelativeRoot, '');
-});
-
 test('useSettingsUserMutations resetNewUserForm clears form fields', () => {
   const deps = createDependencies();
   const { newUserForm, resetNewUserForm } = useSettingsUserMutations(deps);
 
   newUserForm.username = 'alice';
   newUserForm.password = 'secret';
-  newUserForm.managedLibraryRelativeRoot = 'family/alice';
   newUserForm.role = 'admin';
 
   resetNewUserForm();
 
   assert.equal(newUserForm.username, '');
   assert.equal(newUserForm.password, '');
-  assert.equal(newUserForm.managedLibraryRelativeRoot, '');
   assert.equal(newUserForm.role, 'requester');
 });
 
@@ -104,12 +91,13 @@ test('useSettingsUserMutations saveNewUser sets error on failure', async () => {
 });
 
 test('useSettingsUserMutations saveManagedUser updates user entry', async () => {
+  const updates = [];
   const deps = createDependencies({
-    updateUserFn: async () => ({ user: { id: 'u-1', username: 'alice', role: 'operator', isDisabled: false } }),
+    updateUserFn: async (...args) => { updates.push(args); return { user: { id: 'u-1', username: 'alice', role: 'operator', isDisabled: false } }; },
   });
   deps.users.value = [{
     id: 'u-1', username: 'alice', role: 'admin', isDisabled: false, saving: true,
-    pendingRole: 'operator', pendingIsDisabled: false, pendingManagedLibraryRelativeRoot: '',
+    pendingRole: 'operator', pendingIsDisabled: false,
     claimCode: null, claimCodeExpiresAt: null,
   }];
 
@@ -118,6 +106,7 @@ test('useSettingsUserMutations saveManagedUser updates user entry', async () => 
 
   await saveManagedUser(user);
 
+  assert.deepEqual(updates, [['u-1', { isDisabled: false, role: 'operator' }]]);
   assert.equal(successMessage.value, 'User alice updated.');
   assert.equal(deps.users.value[0].role, 'operator');
   assert.equal(deps.users.value[0].saving, false);
@@ -129,7 +118,7 @@ test('useSettingsUserMutations saveManagedUser preserves claim code', async () =
   });
   deps.users.value = [{
     id: 'u-1', username: 'alice', role: 'admin', isDisabled: false, saving: true,
-    pendingRole: 'admin', pendingIsDisabled: false, pendingManagedLibraryRelativeRoot: '',
+    pendingRole: 'admin', pendingIsDisabled: false,
     claimCode: 'XYZ789', claimCodeExpiresAt: '2026-07-01T00:00:00Z',
   }];
 
@@ -146,7 +135,7 @@ test('useSettingsUserMutations saveManagedUser resets saving on error', async ()
   });
   deps.users.value = [{
     id: 'u-1', username: 'alice', role: 'admin', isDisabled: false, saving: true,
-    pendingRole: 'admin', pendingIsDisabled: false, pendingManagedLibraryRelativeRoot: '',
+    pendingRole: 'admin', pendingIsDisabled: false,
   }];
 
   const { saveManagedUser, errorMessage } = useSettingsUserMutations(deps);
@@ -279,24 +268,6 @@ test('useSettingsUserMutations unlinkManagedPlexUser unlinks and reloads overvie
 
   assert.equal(successMessage.value, 'Plex link removed for alice. Local sign-in remains available.');
   assert.equal(deps.plexOverviewCalled(), true);
-});
-
-test('useSettingsUserMutations provisionManagedUserLibraryRoot provisions folder', async () => {
-  const deps = createDependencies({
-    provisionUserManagedLibraryRootFn: async () => ({
-      user: { id: 'u-1', username: 'alice', role: 'admin', isDisabled: false },
-      provisioning: { created: true },
-    }),
-  });
-  const user = {
-    id: 'u-1', username: 'alice', role: 'admin', isDisabled: false,
-    provisioning: true, claimCode: null, claimCodeExpiresAt: null,
-  };
-
-  const { provisionManagedUserLibraryRoot, successMessage } = useSettingsUserMutations(deps);
-  await provisionManagedUserLibraryRoot(user);
-
-  assert.equal(successMessage.value, 'Managed library folder provisioned for alice.');
 });
 
 test('useSettingsUserMutations runPlexLinkedAccountAction marks stale', async () => {

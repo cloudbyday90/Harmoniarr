@@ -35,7 +35,6 @@ import {
   formatPlexProfileClassification,
   formatPlexProfileClassificationClass,
   formatUserRole,
-  hasPendingManagedLibraryRootChanges,
   plexLibraryAccessPolicyLabel,
   plexLibraryAccessPolicyTone,
 } from '../lib/settings-users-presentation.js';
@@ -90,7 +89,6 @@ const {
   issueManagedUserClaimCode,
   loadPlexUserImportPreview,
   newUserForm,
-  provisionManagedUserLibraryRoot,
   relinkPlexConflict,
   resetManagedUserPassword,
   roleOptions,
@@ -351,11 +349,6 @@ onMounted(() => {
             <input id="settings-new-user-password" class="hx-input" v-model="newUserForm.password" type="password" autocomplete="new-password" placeholder="At least 10 characters" />
           </div>
           <div class="hx-field">
-            <label class="hx-field-label" for="settings-new-user-library-folder">Personal library folder</label>
-            <input id="settings-new-user-library-folder" class="hx-input" v-model="newUserForm.managedLibraryRelativeRoot" placeholder="household/listener" />
-            <p class="cfg-field-hint">A subfolder inside the music library that belongs to this user. Their imports go here instead of the shared library root. Leave blank to use the shared root. Example: <code>family/alice</code></p>
-          </div>
-          <div class="hx-field">
             <label class="hx-field-label" for="settings-new-user-role">Role</label>
             <select id="settings-new-user-role" class="hx-select" v-model="newUserForm.role">
               <option v-for="roleOption in roleOptions" :key="roleOption" :value="roleOption">{{ formatUserRole(roleOption) }}</option>
@@ -452,7 +445,6 @@ onMounted(() => {
         <div class="hx-card-body">
           <div class="settings-users__user-summary">
             <p><span>Sign-in</span><strong>{{ formatAuthProvider(user.authProvider) }}</strong></p>
-            <p><span>Library folder</span><strong>{{ user.managedLibraryRelativeRoot || 'Shared library' }}</strong></p>
             <p><span>Access</span><strong>{{ user.isDisabled ? 'Disabled' : 'Enabled' }}</strong></p>
           </div>
           <template v-if="user.plexProfile">
@@ -470,34 +462,24 @@ onMounted(() => {
             :panel-id="`settings-user-${user.id}-access`"
             :heading-level="4"
             title="Manage access"
-            subtitle="Change the role, account availability, or personal library folder."
+            subtitle="Change the role or turn off access."
             show-label="Manage access"
             hide-label="Hide access controls"
             variant="inline"
           >
-            <div class="hx-form-row">
-              <div class="hx-field">
-                <label class="hx-field-label" :for="`settings-user-${user.id}-role`">Role</label>
-                <select :id="`settings-user-${user.id}-role`" class="hx-select" v-model="user.pendingRole">
-                  <option v-for="roleOption in roleOptions" :key="`${user.id}-${roleOption}`" :value="roleOption">{{ formatUserRole(roleOption) }}</option>
-                </select>
-              </div>
-              <div class="hx-field">
-                <label class="hx-field-label" :for="`settings-user-${user.id}-library-folder`">Personal library folder</label>
-                <input :id="`settings-user-${user.id}-library-folder`" class="hx-input" v-model="user.pendingManagedLibraryRelativeRoot" placeholder="household/listener" />
-              </div>
+            <div class="hx-field">
+              <label class="hx-field-label" :for="`settings-user-${user.id}-role`">Role</label>
+              <select :id="`settings-user-${user.id}-role`" class="hx-select" v-model="user.pendingRole">
+                <option v-for="roleOption in roleOptions" :key="`${user.id}-${roleOption}`" :value="roleOption">{{ formatUserRole(roleOption) }}</option>
+              </select>
             </div>
             <label class="cfg-check">
               <input type="checkbox" v-model="user.pendingIsDisabled" />
               <span>Disable user access</span>
             </label>
-            <p class="hx-text-muted" v-if="hasPendingManagedLibraryRootChanges(user)">Save the personal library folder change before provisioning the folder.</p>
             <div class="hx-card-actions" style="margin-top: var(--hx-space-3)">
               <button type="button" class="hx-btn" data-variant="primary" @click="saveManagedUser(user)" :disabled="user.saving">
                 {{ user.saving ? 'Saving…' : 'Save access changes' }}
-              </button>
-              <button type="button" class="hx-btn" @click="provisionManagedUserLibraryRoot(user)" :disabled="user.provisioning || !user.managedLibraryRelativeRoot || hasPendingManagedLibraryRootChanges(user)">
-                {{ user.provisioning ? 'Provisioning…' : 'Provision folder' }}
               </button>
             </div>
           </SettingsDisclosure>

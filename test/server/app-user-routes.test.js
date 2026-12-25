@@ -67,20 +67,7 @@ function createAppUserRouteTestApp(overrides = {}) {
           unlinkReadyUsers: 1,
         },
       }),
-      claimManagedLibraryRoot: async ({ actorUserId }) => ({
-        provisioning: {
-          authProvider: 'local',
-          configuredBy: 'app_user',
-          created: true,
-          id: actorUserId,
-          relativeRoot: 'listeners/listener',
-          resolvedPath: '/data/music/users/listeners/listener',
-          userRootPath: '/data/music/users/listeners/listener',
-          username: 'listener',
-        },
-        user: { id: actorUserId, username: 'listener', role: 'requester', authProvider: 'local', managedLibraryRelativeRoot: 'listeners/listener', permissions: ['media.request'] },
-      }),
-      createAppUser: async ({ username, role, managedLibraryRelativeRoot }) => ({ id: 'user-2', username, role, managedLibraryRelativeRoot, authProvider: 'local', permissions: ['media.request'] }),
+      createAppUser: async ({ username, role }) => ({ id: 'user-2', username, role, authProvider: 'local', permissions: ['media.request'] }),
       getRequestMetadata: (request) => ({
         ipAddress: request.headers['x-forwarded-for'] ?? '127.0.0.1',
         userAgent: request.headers['user-agent'] ?? null,
@@ -95,11 +82,10 @@ function createAppUserRouteTestApp(overrides = {}) {
           role: 'requester',
           authProvider: 'plex',
           mustChangePassword: false,
-          managedLibraryRelativeRoot: 'listeners/listener',
           permissions: ['media.request'],
         },
       }),
-      listAppUsers: async () => [{ id: 'user-1', username: 'admin', role: 'admin', authProvider: 'local', managedLibraryRelativeRoot: 'staff/admin', permissions: ['admin.system'] }],
+      listAppUsers: async () => [{ id: 'user-1', username: 'admin', role: 'admin', authProvider: 'local', permissions: ['admin.system'] }],
       reconcilePlexLinkedAccount: async ({ action, userId }) => ({
         action,
         reconciledAt: '2026-05-04T10:15:00.000Z',
@@ -118,7 +104,6 @@ function createAppUserRouteTestApp(overrides = {}) {
           role: 'requester',
           authProvider: 'local',
           mustChangePassword: true,
-          managedLibraryRelativeRoot: 'listeners/listener',
           permissions: ['media.request'],
         },
       }),
@@ -137,32 +122,17 @@ function createAppUserRouteTestApp(overrides = {}) {
             unlinkPlexBlockedReason: null,
             unlinkPlexReady: true,
           },
-          managedLibraryRelativeRoot: 'listeners/listener',
           permissions: ['media.request'],
         },
-      }),
-      provisionManagedLibraryRoot: async ({ userId }) => ({
-        provisioning: {
-          authProvider: 'local',
-          configuredBy: 'app_user',
-          created: true,
-          id: userId,
-          relativeRoot: 'listeners/listener',
-          resolvedPath: '/data/music/users/listeners/listener',
-          userRootPath: '/data/music/users/listeners/listener',
-          username: 'listener',
-        },
-        user: { id: userId, username: 'listener', role: 'requester', authProvider: 'local', managedLibraryRelativeRoot: 'listeners/listener', permissions: ['media.request'] },
       }),
       requireAdminSession: async () => ({ appUserId: 'admin-1', user: { role: 'admin' } }),
       requireCsrf: () => {},
       requireFreshAdminSession: async () => ({ appUserId: 'admin-1', csrfToken: 'csrf-users', user: { role: 'admin' } }),
       requireFreshSession: async () => ({ appUserId: 'user-2', csrfToken: 'csrf-users-self', user: { role: 'requester' } }),
       roleOptions: ['admin', 'operator', 'requester'],
-      updateAppUser: async ({ userId, role, isDisabled, managedLibraryRelativeRoot }) => ({
+      updateAppUser: async ({ userId, role, isDisabled }) => ({
         id: userId,
         isDisabled,
-        managedLibraryRelativeRoot,
         permissions: ['media.request'],
         role,
         authProvider: 'local',
@@ -174,7 +144,7 @@ function createAppUserRouteTestApp(overrides = {}) {
 }
 
 test('app user list route returns shared users and role options', async (t) => {
-  const listAppUsers = t.mock.fn(async () => [{ id: 'user-1', username: 'admin', role: 'admin', authProvider: 'local', managedLibraryRelativeRoot: 'staff/admin', permissions: ['admin.system'] }]);
+  const listAppUsers = t.mock.fn(async () => [{ id: 'user-1', username: 'admin', role: 'admin', authProvider: 'local', permissions: ['admin.system'] }]);
   const requireAdminSession = t.mock.fn(async () => ({ appUserId: 'admin-1', user: { role: 'admin' } }));
   const app = createAppUserRouteTestApp({ listAppUsers, requireAdminSession });
 
@@ -188,15 +158,14 @@ test('app user list route returns shared users and role options', async (t) => {
     assert.deepEqual(payload, {
       ok: true,
       roleOptions: ['admin', 'operator', 'requester'],
-      users: [{ id: 'user-1', username: 'admin', role: 'admin', authProvider: 'local', managedLibraryRelativeRoot: 'staff/admin', permissions: ['admin.system'] }],
+      users: [{ id: 'user-1', username: 'admin', role: 'admin', authProvider: 'local', permissions: ['admin.system'] }],
     });
   });
 });
 
 test('app user create route passes actor and request metadata to the shared service', async (t) => {
-  const createAppUser = t.mock.fn(async ({ username, role, actorUserId, requestMetadata, managedLibraryRelativeRoot }) => ({
+  const createAppUser = t.mock.fn(async ({ username, role, actorUserId, requestMetadata }) => ({
     id: 'user-2',
-    managedLibraryRelativeRoot,
     permissions: ['media.request'],
     role,
     authProvider: 'local',
@@ -215,7 +184,7 @@ test('app user create route passes actor and request metadata to the shared serv
         'x-forwarded-for': '198.51.100.7',
         'user-agent': 'HarmoniarrUsersTest/1.0',
       },
-      body: JSON.stringify({ managedLibraryRelativeRoot: 'listeners/listener', password: 'password-1234', role: 'requester', username: 'listener' }),
+      body: JSON.stringify({ password: 'password-1234', role: 'requester', username: 'listener' }),
     });
     const payload = await response.json();
 
@@ -224,7 +193,6 @@ test('app user create route passes actor and request metadata to the shared serv
     assert.equal(requireCsrf.mock.callCount(), 1);
     assert.deepEqual(createAppUser.mock.calls[0].arguments, [{
       actorUserId: 'admin-1',
-      managedLibraryRelativeRoot: 'listeners/listener',
       password: 'password-1234',
       requestMetadata: {
         ipAddress: '198.51.100.7',
@@ -239,7 +207,6 @@ test('app user create route passes actor and request metadata to the shared serv
       user: {
         id: 'user-2',
         authProvider: 'local',
-        managedLibraryRelativeRoot: 'listeners/listener',
         permissions: ['media.request'],
         role: 'requester',
         username: 'listener',
@@ -249,10 +216,9 @@ test('app user create route passes actor and request metadata to the shared serv
 });
 
 test('app user update route passes role and disabled state to the shared service', async (t) => {
-  const updateAppUser = t.mock.fn(async ({ userId, role, isDisabled, managedLibraryRelativeRoot }) => ({
+  const updateAppUser = t.mock.fn(async ({ userId, role, isDisabled }) => ({
     id: userId,
     isDisabled,
-    managedLibraryRelativeRoot,
     permissions: ['media.request'],
     role,
     authProvider: 'local',
@@ -271,7 +237,7 @@ test('app user update route passes role and disabled state to the shared service
         'x-forwarded-for': '198.51.100.8',
         'user-agent': 'HarmoniarrUsersTest/1.0',
       },
-      body: JSON.stringify({ isDisabled: true, managedLibraryRelativeRoot: 'listeners/listener', role: 'operator' }),
+      body: JSON.stringify({ isDisabled: true, role: 'operator' }),
     });
     const payload = await response.json();
 
@@ -281,7 +247,6 @@ test('app user update route passes role and disabled state to the shared service
     assert.deepEqual(updateAppUser.mock.calls[0].arguments, [{
       actorUserId: 'admin-1',
       isDisabled: true,
-      managedLibraryRelativeRoot: 'listeners/listener',
       requestMetadata: {
         ipAddress: '198.51.100.8',
         userAgent: 'HarmoniarrUsersTest/1.0',
@@ -295,66 +260,11 @@ test('app user update route passes role and disabled state to the shared service
         id: 'user-2',
         authProvider: 'local',
         isDisabled: true,
-        managedLibraryRelativeRoot: 'listeners/listener',
         permissions: ['media.request'],
         role: 'operator',
         username: 'listener',
       },
     });
-  });
-});
-
-test('app user provisioning route provisions the configured managed library root through the shared service', async (t) => {
-  const provisionManagedLibraryRoot = t.mock.fn(async ({ userId }) => ({
-    provisioning: {
-      authProvider: 'local',
-      configuredBy: 'app_user',
-      created: true,
-      id: userId,
-      relativeRoot: 'listeners/listener',
-      resolvedPath: '/data/music/users/listeners/listener',
-      userRootPath: '/data/music/users/listeners/listener',
-      username: 'listener',
-    },
-    user: {
-      id: userId,
-      authProvider: 'local',
-      managedLibraryRelativeRoot: 'listeners/listener',
-      permissions: ['media.request'],
-      role: 'requester',
-      username: 'listener',
-    },
-  }));
-  const requireFreshAdminSession = t.mock.fn(async () => ({ appUserId: 'admin-1', csrfToken: 'csrf-users', user: { role: 'admin' } }));
-  const requireCsrf = t.mock.fn();
-  const app = createAppUserRouteTestApp({ provisionManagedLibraryRoot, requireCsrf, requireFreshAdminSession });
-
-  await withServer(app, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/v1/users/user-2/provision-managed-library-root`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-csrf-token': 'csrf-users',
-        'x-forwarded-for': '198.51.100.9',
-        'user-agent': 'HarmoniarrUsersTest/1.0',
-      },
-    });
-    const payload = await response.json();
-
-    assert.equal(response.status, 201);
-    assert.equal(requireFreshAdminSession.mock.callCount(), 1);
-    assert.equal(requireCsrf.mock.callCount(), 1);
-    assert.deepEqual(provisionManagedLibraryRoot.mock.calls[0].arguments, [{
-      actorUserId: 'admin-1',
-      requestMetadata: {
-        ipAddress: '198.51.100.9',
-        userAgent: 'HarmoniarrUsersTest/1.0',
-      },
-      userId: 'user-2',
-    }]);
-    assert.equal(payload.ok, true);
-    assert.equal(payload.provisioning.userRootPath, '/data/music/users/listeners/listener');
-    assert.equal(payload.user.id, 'user-2');
   });
 });
 
@@ -366,7 +276,6 @@ test('app user claim-code route passes actor and request metadata to the shared 
     user: {
       id: userId,
       authProvider: 'plex',
-      managedLibraryRelativeRoot: 'listeners/listener',
       mustChangePassword: false,
       permissions: ['media.request'],
       role: 'requester',
@@ -415,7 +324,6 @@ test('app user reset-password route passes actor and temporary password to the s
     user: {
       id: userId,
       authProvider: 'plex',
-      managedLibraryRelativeRoot: 'listeners/listener',
       mustChangePassword: true,
       permissions: ['media.request'],
       role: 'requester',
@@ -454,61 +362,6 @@ test('app user reset-password route passes actor and temporary password to the s
     assert.equal(payload.ok, true);
     assert.equal(payload.revokedSessionCount, 2);
     assert.equal(payload.user.mustChangePassword, true);
-  });
-});
-
-test('app user self-claim route claims and provisions a managed library root for the current session user', async (t) => {
-  const claimManagedLibraryRoot = t.mock.fn(async ({ actorUserId }) => ({
-    provisioning: {
-      authProvider: 'local',
-      configuredBy: 'app_user',
-      created: true,
-      id: actorUserId,
-      relativeRoot: 'listeners/listener',
-      resolvedPath: '/data/music/users/listeners/listener',
-      userRootPath: '/data/music/users/listeners/listener',
-      username: 'listener',
-    },
-    user: {
-      id: actorUserId,
-      authProvider: 'local',
-      managedLibraryRelativeRoot: 'listeners/listener',
-      permissions: ['media.request'],
-      role: 'requester',
-      username: 'listener',
-    },
-  }));
-  const requireFreshSession = t.mock.fn(async () => ({ appUserId: 'user-2', csrfToken: 'csrf-users-self', user: { role: 'requester' } }));
-  const requireCsrf = t.mock.fn();
-  const app = createAppUserRouteTestApp({ claimManagedLibraryRoot, requireCsrf, requireFreshSession });
-
-  await withServer(app, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/v1/users/me/claim-managed-library-root`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-csrf-token': 'csrf-users-self',
-        'x-forwarded-for': '198.51.100.19',
-        'user-agent': 'HarmoniarrUsersTest/1.0',
-      },
-      body: JSON.stringify({ managedLibraryRelativeRoot: 'listeners/listener' }),
-    });
-    const payload = await response.json();
-
-    assert.equal(response.status, 201);
-    assert.equal(requireFreshSession.mock.callCount(), 1);
-    assert.equal(requireCsrf.mock.callCount(), 1);
-    assert.deepEqual(claimManagedLibraryRoot.mock.calls[0].arguments, [{
-      actorUserId: 'user-2',
-      managedLibraryRelativeRoot: 'listeners/listener',
-      requestMetadata: {
-        ipAddress: '198.51.100.19',
-        userAgent: 'HarmoniarrUsersTest/1.0',
-      },
-    }]);
-    assert.equal(payload.ok, true);
-    assert.equal(payload.provisioning.id, 'user-2');
-    assert.equal(payload.user.id, 'user-2');
   });
 });
 
@@ -784,7 +637,6 @@ test('app user list route with limit uses paginated endpoint', async (t) => {
     username: 'admin',
     role: 'admin',
     authProvider: 'local',
-    managedLibraryRelativeRoot: 'staff/admin',
     permissions: ['admin.system'],
   }));
   const countAppUsers = t.mock.fn(async () => 42);
@@ -823,5 +675,38 @@ test('app user list route without limit uses unpaginated listAppUsers', async (t
     assert.equal(payload.ok, true);
     assert.equal(payload.users.length, 1);
     assert.equal(listAppUsers.mock.callCount(), 1);
+  });
+});
+
+test('app user create and update routes ignore a personal folder sent by an older client', async (t) => {
+  const createAppUser = t.mock.fn(async () => ({ id: 'user-2', username: 'listener' }));
+  const updateAppUser = t.mock.fn(async () => ({ id: 'user-2', username: 'listener' }));
+  const app = createAppUserRouteTestApp({ createAppUser, updateAppUser });
+
+  await withServer(app, async (baseUrl) => {
+    const send = (path, method, body) => fetch(`${baseUrl}/api/v1/users${path}`, {
+      body: JSON.stringify({ managedLibraryRelativeRoot: 'listeners/listener', ...body }),
+      headers: { 'content-type': 'application/json', 'x-csrf-token': 'csrf-users' },
+      method,
+    });
+
+    assert.equal((await send('', 'POST', { password: 'password-1234', role: 'requester', username: 'listener' })).status, 201);
+    assert.equal((await send('/user-2', 'PATCH', { role: 'operator' })).status, 200);
+  });
+
+  assert.equal(Object.hasOwn(createAppUser.mock.calls[0].arguments[0], 'managedLibraryRelativeRoot'), false);
+  assert.equal(Object.hasOwn(updateAppUser.mock.calls[0].arguments[0], 'managedLibraryRelativeRoot'), false);
+});
+
+test('app user routes no longer offer personal folder setup', async () => {
+  await withServer(createAppUserRouteTestApp(), async (baseUrl) => {
+    for (const path of ['user-2/provision-managed-library-root', 'me/claim-managed-library-root']) {
+      const response = await fetch(`${baseUrl}/api/v1/users/${path}`, {
+        headers: { 'content-type': 'application/json', 'x-csrf-token': 'csrf-users' },
+        method: 'POST',
+      });
+      await response.text();
+      assert.equal(response.status, 404, path);
+    }
   });
 });

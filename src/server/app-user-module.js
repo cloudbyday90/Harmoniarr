@@ -18,13 +18,11 @@
 
 import { createRequestAuthDependencies } from './auth-module.js';
 import { createAccountClaimService } from './account-claim-service.js';
-import { createAppUserProvisioningService } from './app-user-provisioning-service.js';
 import { createAppUserPermissionService } from './app-user-permission-service.js';
 import { createAppUserService } from './app-user-service.js';
 
 export function createAppUserModule({
   accountClaimService,
-  appUserProvisioningService,
   appUserService,
   permissionService,
   plexDirectoryImportService = null,
@@ -39,19 +37,13 @@ export function createAppUserModule({
   const resolvedAccountClaimService = accountClaimService ?? createAccountClaimService({
     getAppUserByIdFn: resolvedAppUserService.getAppUserById,
   });
-  const resolvedAppUserProvisioningService = appUserProvisioningService ?? createAppUserProvisioningService({
-    getAppUserById: resolvedAppUserService.getAppUserById,
-    updateAppUser: resolvedAppUserService.updateAppUser,
-  });
 
   return {
     accountClaimService: resolvedAccountClaimService,
-    appUserProvisioningService: resolvedAppUserProvisioningService,
     appUserService: resolvedAppUserService,
     permissionService: resolvedPermissionService,
     routeDependencies: {
       createAppUser: resolvedAppUserService.createAppUser,
-      claimManagedLibraryRoot: resolvedAppUserProvisioningService.claimManagedLibraryRoot,
       getAppUserById: resolvedAppUserService.getAppUserById,
       getUserPreferences: resolvedAppUserService.getUserPreferences,
       issueAppUserClaimCode: resolvedAccountClaimService.issueClaimCode,
@@ -77,7 +69,6 @@ export function createAppUserModule({
           reconcilePlexLinkedAccount: plexLinkedAccountReconciliationService.reconcileUser,
         }
         : {}),
-      provisionManagedLibraryRoot: resolvedAppUserProvisioningService.provisionManagedLibraryRoot,
       roleOptions: [...resolvedPermissionService.roleOptions],
       updateAppUser: resolvedAppUserService.updateAppUser,
       updateUserPreferences: resolvedAppUserService.updateUserPreferences,

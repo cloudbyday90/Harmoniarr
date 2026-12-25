@@ -30,7 +30,6 @@ import {
   formatPathStatusLabel,
   formatPathStatusTone,
   formatPathValidationNote,
-  formatUserRootLabel,
   getFolderReadinessAttention,
 } from '../../src/client/lib/settings-media-storage-presentation.js';
 
@@ -155,32 +154,6 @@ describe('formatMappingLabel', () => {
   it('is 1-based (not 0-based)', () => {
     const label = formatMappingLabel(0);
     assert.doesNotMatch(label, /Mapping 0/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// formatUserRootLabel
-// ---------------------------------------------------------------------------
-describe('formatUserRootLabel', () => {
-  it('returns Per-user folder 1 for index 0', () => {
-    assert.equal(formatUserRootLabel(0), 'Per-user folder 1');
-  });
-
-  it('returns Per-user folder 2 for index 1', () => {
-    assert.equal(formatUserRootLabel(1), 'Per-user folder 2');
-  });
-
-  it('uses folder not root in the label', () => {
-    assert.match(formatUserRootLabel(0), /folder/i);
-    assert.doesNotMatch(formatUserRootLabel(0), /root/i);
-  });
-
-  it('is 1-based (not 0-based)', () => {
-    assert.doesNotMatch(formatUserRootLabel(0), /folder 0/i);
-  });
-
-  it('starts with Per-user', () => {
-    assert.match(formatUserRootLabel(0), /^Per-user/);
   });
 });
 
@@ -380,11 +353,10 @@ describe('buildFolderReadinessSummary', () => {
 });
 
 describe('getFolderReadinessAttention', () => {
-  it('returns only non-healthy checks across folders, translations, and personal folders', () => {
+  it('returns only non-healthy checks across folders and translations', () => {
     const attention = getFolderReadinessAttention({
       downloadMappings: [{ key: 'mapping', status: 'unavailable' }],
       roots: [{ key: 'downloads', status: 'healthy' }, { key: 'music', status: 'warning' }],
-      userMusicRoots: [{ key: 'household', status: 'healthy' }],
     });
 
     assert.deepEqual(attention.map((entry) => entry.key), ['music', 'mapping']);

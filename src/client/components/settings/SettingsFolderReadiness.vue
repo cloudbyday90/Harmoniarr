@@ -24,7 +24,6 @@ import {
   formatPathStatusLabel,
   formatPathStatusTone,
   formatPathValidationNote,
-  formatUserRootLabel,
   getFolderReadinessAttention,
 } from '../../lib/settings-media-storage-presentation.js';
 import SettingsDisclosure from './SettingsDisclosure.vue';
@@ -40,7 +39,6 @@ const summary = computed(() => buildFolderReadinessSummary(props.validation));
 const roots = computed(() => Array.isArray(props.validation?.roots) ? props.validation.roots : []);
 const hasValidationDetails = computed(() => (
   Boolean(props.validation?.downloadMappings?.length)
-  || Boolean(props.validation?.userMusicRoots?.length)
   || Boolean(formatPathValidationNote(props.validation?.notes?.remoteSlskdValidation))
 ));
 const attentionCount = computed(() => getFolderReadinessAttention(props.validation).length);
@@ -78,7 +76,7 @@ const attentionCount = computed(() => getFolderReadinessAttention(props.validati
       v-if="hasValidationDetails"
       panel-id="settings-folder-validation-details"
       title="Folder validation details"
-      :subtitle="attentionCount ? `${attentionCount} additional check${attentionCount === 1 ? '' : 's'} need attention.` : 'Review saved path translations and personal folders.'"
+      :subtitle="attentionCount ? `${attentionCount} additional check${attentionCount === 1 ? '' : 's'} need attention.` : 'Review saved path translations.'"
       show-label="Show folder validation details"
       hide-label="Hide folder validation details"
       variant="inline"
@@ -90,15 +88,6 @@ const attentionCount = computed(() => getFolderReadinessAttention(props.validati
             <p>{{ mapping.message }}</p>
           </div>
           <span class="hx-pill" :data-tone="formatPathStatusTone(mapping.status)">{{ formatPathStatusLabel(mapping.status) }}</span>
-        </div>
-      </div>
-      <div v-if="validation?.userMusicRoots?.length" class="settings-folder-readiness__details">
-        <div v-for="userMusicRoot in validation?.userMusicRoots ?? []" :key="`validated-user-root-${userMusicRoot.index}`" class="settings-folder-readiness__detail-row">
-          <div>
-            <strong>{{ formatUserRootLabel(userMusicRoot.index) }}</strong>
-            <p>{{ userMusicRoot.message }}</p>
-          </div>
-          <span class="hx-pill" :data-tone="formatPathStatusTone(userMusicRoot.status)">{{ formatPathStatusLabel(userMusicRoot.status) }}</span>
         </div>
       </div>
       <p v-if="formatPathValidationNote(validation?.notes?.remoteSlskdValidation)" class="hx-text-muted">

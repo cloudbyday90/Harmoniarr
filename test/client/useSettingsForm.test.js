@@ -47,7 +47,6 @@ function createSettingsPayload(overrides = {}) {
         music: '/music',
         staging: '/staging',
         transcodeTemp: '/tmp',
-        userMusicRoots: [],
       },
       slskd: {
         baseUrl: 'http://slskd:5030',
@@ -245,9 +244,6 @@ test('useSettingsForm applySettings normalizes download mappings', async () => {
   payload.settings.paths.downloadMappings = [
     { slskdPrefix: '/a', harmoniarrPrefix: '/b' },
   ];
-  payload.settings.paths.userMusicRoots = [
-    { userId: 'alice', relativeRoot: 'family/alice' },
-  ];
 
   const { form, loadSettings } = useSettingsForm({
     fetchSettingsFn: async () => payload,
@@ -257,8 +253,6 @@ test('useSettingsForm applySettings normalizes download mappings', async () => {
 
   assert.equal(form.paths.downloadMappings.length, 1);
   assert.equal(form.paths.downloadMappings[0].slskdPrefix, '/a');
-  assert.equal(form.paths.userMusicRoots.length, 1);
-  assert.equal(form.paths.userMusicRoots[0].userId, 'alice');
 });
 
 test('useSettingsForm extraApply callback is called', async () => {

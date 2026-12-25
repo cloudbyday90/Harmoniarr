@@ -20,7 +20,6 @@ import { recordAuditEvent } from './audit.js';
 import { getPool } from './database.js';
 import { createPathValidationService } from './paths/path-validation-service.js';
 import { createAutomaticDownloadFolderReadinessService } from './paths/automatic-download-folder-readiness-service.js';
-import { normalizeUserMusicRoots } from './paths/user-music-root-service.js';
 import { loadSettings, persistSettings } from './settings.js';
 import { createSlskdConfigService } from './slskd/slskd-config-service.js';
 import { createProviderCredentialsService } from './integrations/providers/provider-credentials-service.js';
@@ -98,7 +97,6 @@ export function createSettingsService({
       downloadMappings: nextSettings.paths?.downloadMappings,
       downloadsRoot: nextSettings.paths?.downloads,
     });
-    normalizeUserMusicRoots(nextSettings.paths?.userMusicRoots ?? []);
 
     const pool = getPoolFn();
     const client = await pool.connect();

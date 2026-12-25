@@ -304,7 +304,6 @@ function mapAppUserSummary(user) {
     id: user.id,
     isDisabled: user.isDisabled ?? user.is_disabled ?? false,
     localAuth: buildLocalAuthStatus(user),
-    managedLibraryRelativeRoot: user.managedLibraryRelativeRoot ?? user.managed_library_relative_root ?? null,
     mustChangePassword: user.mustChangePassword ?? user.must_change_password ?? false,
     plexProfile: user.plexProfile ?? null,
     role: user.role,
@@ -458,7 +457,7 @@ export function createPlexDirectoryImportService({
               password_changed_at
             )
             VALUES ($1, $2, $3, 'requester', 'plex', $4, FALSE, NULL)
-            RETURNING id, username, email, role, auth_provider, auth_subject, is_disabled, must_change_password, managed_library_relative_root, created_at, updated_at, last_login_at, password_changed_at
+            RETURNING id, username, email, role, auth_provider, auth_subject, is_disabled, must_change_password, created_at, updated_at, last_login_at, password_changed_at
           `,
           [profile.suggestedUsername, profile.email, placeholderPasswordHash, profile.uuid ?? profile.id],
         );
@@ -616,7 +615,7 @@ export function createPlexDirectoryImportService({
               auth_subject = $2,
               updated_at = NOW()
           WHERE id = $1
-          RETURNING id, username, email, role, auth_provider, auth_subject, is_disabled, must_change_password, managed_library_relative_root, created_at, updated_at, last_login_at, password_changed_at
+          RETURNING id, username, email, role, auth_provider, auth_subject, is_disabled, must_change_password, created_at, updated_at, last_login_at, password_changed_at
         `,
         [targetUserId, subject],
       );
@@ -776,7 +775,6 @@ export function createPlexDirectoryImportService({
             app_users.is_disabled,
             app_users.must_change_password,
             app_users.password_changed_at,
-            app_users.managed_library_relative_root,
             app_users.created_at,
             app_users.updated_at,
             app_users.last_login_at,
@@ -819,7 +817,7 @@ export function createPlexDirectoryImportService({
               auth_subject = NULL,
               updated_at = NOW()
           WHERE id = $1
-          RETURNING id, username, email, role, auth_provider, auth_subject, is_disabled, must_change_password, managed_library_relative_root, created_at, updated_at, last_login_at, password_changed_at
+          RETURNING id, username, email, role, auth_provider, auth_subject, is_disabled, must_change_password, created_at, updated_at, last_login_at, password_changed_at
         `,
         [normalizedUserId],
       );

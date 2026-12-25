@@ -29,7 +29,6 @@ import {
 } from '../lib/artwork-quota-presentation.js';
 import {
   createEmptyDownloadMapping,
-  createEmptyUserMusicRoot,
 } from '../lib/settings-form.js';
 import {
   buildDownloadsPathHint,
@@ -44,7 +43,6 @@ import SettingsFormGroup from '../components/settings/SettingsFormGroup.vue';
 import SettingsRecoveryConfirmation from '../components/settings/SettingsRecoveryConfirmation.vue';
 import SettingsSaveBar from '../components/settings/SettingsSaveBar.vue';
 import SettingsDownloadMappingRow from '../components/settings/SettingsDownloadMappingRow.vue';
-import SettingsUserMusicRootRow from '../components/settings/SettingsUserMusicRootRow.vue';
 import { createSettingsRowKey } from '../lib/settings-row-key.js';
 import { useArtworkQuota } from '../composables/useArtworkQuota.js';
 import { useQuotaHistory } from '../composables/useQuotaHistory.js';
@@ -58,7 +56,6 @@ import { buildSettingsSaveState } from '../lib/settings-save-state-presentation.
 const route = useRoute();
 const rowKey = createSettingsRowKey();
 const mappingAddButton = ref(null);
-const userFolderAddButton = ref(null);
 const pathValidation = ref(null);
 const recoveryConfirmation = ref(null);
 
@@ -123,8 +120,6 @@ function addDownloadMapping() {
   isPathTranslationsOpen.value = true;
 }
 function removeDownloadMapping(index) { form.paths.downloadMappings.splice(index, 1); }
-function addUserMusicRoot() { form.paths.userMusicRoots.push(createEmptyUserMusicRoot()); }
-function removeUserMusicRoot(index) { form.paths.userMusicRoots.splice(index, 1); }
 
 const providerSparklines = computed(() => {
   if (!quotaHistory.history.value) return {};
@@ -274,7 +269,7 @@ onBeforeUnmount(() => { quotaHistory.destroy(); });
             action-style="compact"
             category="advanced"
             title="Additional folders"
-            subtitle="Audio conversion workspace and separate household library folders."
+            subtitle="Workspace for converting audio."
             show-label="Show additional folder options"
             hide-label="Hide additional folder options"
             variant="inline"
@@ -286,29 +281,6 @@ onBeforeUnmount(() => { quotaHistory.destroy(); });
                 <button type="button" class="hx-btn fb-trigger" aria-label="Browse transcode workspace" @click="openBrowse('Transcode workspace', form.paths.transcodeTemp, v => form.paths.transcodeTemp = v)">Browse…</button>
               </div>
               <p class="cfg-field-hint">Temporary space used when converting audio formats. It can point to fast storage.</p>
-            </div>
-            <div class="cfg-group">
-              <div class="cfg-subsection-header">
-                <div>
-                  <p class="cfg-group-title">Per-user library folders</p>
-                  <p class="hx-text-muted">Give each user a subfolder inside the music library instead of using the shared root.</p>
-                </div>
-                <button ref="userFolderAddButton" type="button" class="hx-btn" @click="addUserMusicRoot">Add folder</button>
-              </div>
-              <div class="hx-empty" v-if="!form.paths.userMusicRoots.length">
-                <p class="hx-empty-copy">Without a personal folder, everyone's imports land in the shared library root.</p>
-              </div>
-              <div class="cfg-mapping-list" v-else>
-                <SettingsUserMusicRootRow
-                  v-for="(userMusicRoot, index) in form.paths.userMusicRoots"
-                  :key="rowKey(userMusicRoot)"
-                  :position="index + 1"
-                  :add-button="userFolderAddButton"
-                  v-model:user-id="userMusicRoot.userId"
-                  v-model:relative-root="userMusicRoot.relativeRoot"
-                  @remove="removeUserMusicRoot(index)"
-                />
-              </div>
             </div>
           </SettingsDisclosure>
         </div>

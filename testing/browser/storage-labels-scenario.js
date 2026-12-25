@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { expect } from 'playwright/test';
 import { inspectSettingsForm, traverseSettingsForm } from './settings-form-keyboard.js';
 
-async function verifyLabels(page, expectedFields = 29) {
+async function verifyLabels(page, expectedFields = 21) {
   const fields = await page.locator('.cfg-page form .hx-field').evaluateAll(nodes => nodes.map(node => {
     const control = node.querySelector('input,select,textarea'), label = node.querySelector('label');
     return { id: control.id, label: label.textContent.trim(), linked: label.control === control,
@@ -30,7 +30,7 @@ async function verifyLabels(page, expectedFields = 29) {
 
 async function exerciseRows(page, { title, labels, edited, addLabel, fresh }) {
   const group = position => page.getByRole('group', { name: `${title} ${position}`, exact: true });
-  const region = page.getByRole('region', { name: title === 'Path translation' ? 'Path translations' : 'Additional folders', exact: true });
+  const region = page.getByRole('region', { name: 'Path translations', exact: true });
   const removed = await group(1).locator('input').evaluateAll(nodes => nodes.map(node => node.id));
   const controls = labels.map(label => group(2).getByLabel(label, { exact: true }));
   const ids = await Promise.all(controls.map(control => control.getAttribute('id')));
@@ -69,12 +69,10 @@ export async function runStorageLabelsScenario({ page, browserContext, baseUrl, 
       const csrf = (await browserContext.cookies(baseUrl)).find(cookie => cookie.name === 'harmoniarr_csrf')?.value;
       assert.equal(typeof csrf === 'string' && csrf.length > 0 && request.headers()['x-csrf-token'] === csrf, true);
       const paths = request.postDataJSON().paths;
-      assert.equal(paths.downloadMappings.length, 4); assert.equal(paths.userMusicRoots.length, 4);
+      assert.equal(paths.downloadMappings.length, 4); assert.equal(Object.hasOwn(paths, 'userMusicRoots'), false);
       assert.equal(paths.downloadMappings.every(row => Object.keys(row).sort().join(',') === 'harmoniarrPrefix,slskdPrefix'), true);
-      assert.equal(paths.userMusicRoots.every(row => Object.keys(row).sort().join(',') === 'relativeRoot,userId'), true);
       assert.equal(paths.downloadMappings[0].slskdPrefix === '/source/b-edited' && paths.downloadMappings[0].harmoniarrPrefix === '/fixture/downloads/b-edited', true);
-      assert.equal(paths.userMusicRoots[0].userId === 'fixture_b_edited' && paths.userMusicRoots[0].relativeRoot === 'family/b-edited', true);
-      controlledSaves.push({ csrfPreserved: true, canonicalRowKeys: true, editedRowsSerialized: true, mappingRows: 4, folderRows: 4 });
+      controlledSaves.push({ csrfPreserved: true, canonicalRowKeys: true, editedRowsSerialized: true, mappingRows: 4 });
       await route.fulfill({ status: 503, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: JSON.stringify({ error: { code: 'fixture', message: 'The storage fixture did not save changes.' } }) }); return;
     }
     if (!['GET', 'HEAD'].includes(request.method())) { blockedWrites++; await route.abort('blockedbyclient'); return; }
@@ -94,10 +92,8 @@ export async function runStorageLabelsScenario({ page, browserContext, baseUrl, 
     if (configureZoom) { await configureZoom(); assert.deepEqual(await page.evaluate(() => [globalThis.innerWidth, globalThis.innerHeight]), [320, 256]); }
     for (const name of ['path translations', 'additional folder options', 'cover art settings']) await page.getByRole('button', { name: 'Show ' + name, exact: true }).click();
     const mapping = await exerciseRows(page, { title: 'Path translation', labels: ['Download client path', 'Harmoniarr sees it as'], edited: ['/source/b-edited', '/fixture/downloads/b-edited'], addLabel: 'Add path translation', fresh: [['/source/d', '/fixture/downloads/d'], ['/source/e', '/fixture/downloads/e']] });
-    const folder = await exerciseRows(page, { title: 'User library folder', labels: ['User', 'Subfolder'], edited: ['fixture_b_edited', 'family/b-edited'], addLabel: 'Add folder', fresh: [['fixture_d', 'family/d'], ['fixture_e', 'family/e']] });
     const preserved = async () => {
       assert.equal(await page.locator(`[id="${mapping.ids[0]}"]`).inputValue() === '/source/b-edited', true);
-      assert.equal(await page.locator(`[id="${folder.ids[0]}"]`).inputValue() === 'fixture_b_edited', true);
     };
     const sizes = configureZoom ? [['native-zoom', 320, 256]] : [['desktop', 1440, 900], ['tablet', 800, 900], ['mobile', 390, 844], ['reflow', 320, 256]];
     for (const theme of ['light', 'dark']) for (const [label, width, height] of sizes) {
@@ -107,7 +103,7 @@ export async function runStorageLabelsScenario({ page, browserContext, baseUrl, 
       const geometry = await inspectSettingsForm(page); assert.equal(geometry.noHorizontalOverflow, true); assert.equal(geometry.barWithinForm, true);
       const forward = await traverseSettingsForm(page), reverse = await traverseSettingsForm(page, { backwards: true }); await preserved();
       if (configureZoom) assert.deepEqual(await page.evaluate(() => [globalThis.innerWidth, globalThis.innerHeight]), [320, 256]);
-      scenes.push({ label, theme, fields: 29, mappingRows: 4, folderRows: 4, geometry, forward, reverse });
+      scenes.push({ label, theme, fields: 21, mappingRows: 4, geometry, forward, reverse });
       if (evidenceDir && label !== 'reflow') {
         const filename = `storage-labels-${theme}-${label}.png`;
         const group = page.getByRole('group', { name: 'Path translation 1', exact: true });
@@ -126,7 +122,7 @@ export async function runStorageLabelsScenario({ page, browserContext, baseUrl, 
     await preserved(); allowSave = true; await page.locator('.settings-save-bar button[type="submit"]').click();
     await page.locator('.settings-save-bar__outcome').filter({ hasText: 'Settings could not be saved' }).waitFor(); await preserved();
     const removalFocus = [];
-    for (const [title, firstLabel, addLabel] of [['Path translation', 'Download client path', 'Add path translation'], ['User library folder', 'User', 'Add folder']]) {
+    for (const [title, firstLabel, addLabel] of [['Path translation', 'Download client path', 'Add path translation']]) {
       const group = position => page.getByRole('group', { name: `${title} ${position}`, exact: true });
       const remove = async position => group(position).locator('..').getByRole('button', { name: /^Remove /u }).click();
       const visibleFocus = async target => {
@@ -136,12 +132,12 @@ export async function runStorageLabelsScenario({ page, browserContext, baseUrl, 
       await remove(1); await visibleFocus(group(1).getByLabel(firstLabel, { exact: true }));
       await remove(3); await visibleFocus(group(2).getByLabel(firstLabel, { exact: true }));
       await remove(1); await visibleFocus(group(1).getByLabel(firstLabel, { exact: true }));
-      const region = page.getByRole('region', { name: title === 'Path translation' ? 'Path translations' : 'Additional folders', exact: true });
+      const region = page.getByRole('region', { name: 'Path translations', exact: true });
       await remove(1); await visibleFocus(region.getByRole('button', { name: addLabel, exact: true }));
       removalFocus.push({ type: title, nextRow: true, previousRow: true, emptyListAdd: true, visible: true });
     }
     assert.equal(controlledSaves.length, 1); assert.equal(blockedWrites, 0); assert.deepEqual(errors, []); assert.ok(settingsReads > 0);
-    return { scenes, screenshots, fields: 29, rowIdentity: { mapping, folder }, controlledSaves, removalFocus,
+    return { scenes, screenshots, fields: 21, rowIdentity: { mapping }, controlledSaves, removalFocus,
       draftPreserved: true, conditionalFields: true, disclosureReopen: true, settingsReads, blockedWrites, pageErrors: errors, noForwardedMutation: true,
       unqualifiedBrowseActions: await page.getByRole('button', { name: 'Browse…', exact: true }).count(), nativeZoom: Boolean(configureZoom) };
   } finally { page.off('pageerror', onError); await browserContext.unroute('**/api/v1/**', guard); }

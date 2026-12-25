@@ -3,7 +3,6 @@ import test from 'node:test';
 import {
   buildSettingsUpdatePayload,
   normalizeDownloadMappings,
-  normalizeUserMusicRoots,
 } from '../../src/client/lib/settings-form.js';
 
 function createArtworkForm() {
@@ -153,7 +152,6 @@ test('buildSettingsUpdatePayload preserves the existing slskd api key when the f
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [{ userId: 'user-1', relativeRoot: 'family/alice' }],
     },
     library: {
       autoStartDownloadsAfterSelection: true,
@@ -223,7 +221,6 @@ test('buildSettingsUpdatePayload includes slskd api key updates and explicit cle
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: ' next-api-key ',
@@ -248,7 +245,6 @@ test('buildSettingsUpdatePayload includes slskd api key updates and explicit cle
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -271,13 +267,6 @@ test('normalizeDownloadMappings keeps only string mapping values', () => {
   }]);
 });
 
-test('normalizeUserMusicRoots keeps only string mapping values', () => {
-  assert.deepEqual(normalizeUserMusicRoots([{ userId: 'user-1', relativeRoot: 42 }]), [{
-    relativeRoot: '',
-    userId: 'user-1',
-  }]);
-});
-
 test('buildSettingsUpdatePayload keeps external connection details out of disabled and managed mode updates', () => {
   const baseForm = {
     artwork: createArtworkForm(),
@@ -295,7 +284,6 @@ test('buildSettingsUpdatePayload keeps external connection details out of disabl
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
   };
 
@@ -332,7 +320,6 @@ test('buildSettingsUpdatePayload includes provider intake settings and secret mu
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     providers: {
       appleMusicEnabled: true,
@@ -405,7 +392,6 @@ test('buildSettingsUpdatePayload includes library discovery scheduling fields', 
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -451,7 +437,6 @@ test('buildSettingsUpdatePayload includes scoring weight fields', () => {
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -495,7 +480,6 @@ test('buildSettingsUpdatePayload includes acquisition policy fields', () => {
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -530,7 +514,6 @@ test('buildSettingsUpdatePayload includes acquisition defaults from createAcquis
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -570,7 +553,6 @@ test('buildSettingsUpdatePayload includes retention fields', () => {
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -607,7 +589,6 @@ test('buildSettingsUpdatePayload includes retention defaults from createRetentio
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -655,7 +636,6 @@ test('buildSettingsUpdatePayload includes fidelity fields', () => {
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -699,7 +679,6 @@ test('buildSettingsUpdatePayload includes fidelity defaults from createFidelityF
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -749,7 +728,6 @@ test('buildSettingsUpdatePayload includes naming template fields', () => {
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -789,7 +767,6 @@ test('buildSettingsUpdatePayload includes naming defaults from createNamingForm'
       music: '/data/music',
       staging: '/data/staging',
       transcodeTemp: '/data/transcode-temp',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',

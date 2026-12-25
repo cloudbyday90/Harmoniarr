@@ -134,32 +134,23 @@ test('createPathValidationService marks missing roots unavailable and warns when
   assert.match(result.summary.message, /No explicit slskd download mappings/);
 });
 
-test('createPathValidationService reports configured per-user roots and treats missing managed subdirectories as creatable', async () => {
+test('createPathValidationService ignores saved personal folders', async () => {
+  const checked = [];
   const service = createPathValidationService({
     accessFn: async () => {},
     realpathFn: async (value) => value,
     statFn: async (value) => {
-      if (value === '/data/music/users/family/alice') {
-        const error = new Error('missing');
-        error.code = 'ENOENT';
-        throw error;
-      }
-
+      checked.push(value);
+      if (value.startsWith('/data/music/')) throw Object.assign(new Error('missing'), { code: 'EACCES' });
       return createStats();
     },
   });
 
   const result = await service.validateSettingsPaths(createSettings({
-    paths: {
-      ...createSettings().paths,
-      userMusicRoots: [{
-        relativeRoot: 'family/alice',
-        userId: 'user-1',
-      }],
-    },
+    paths: { ...createSettings().paths, userMusicRoots: [{ relativeRoot: 'family/alice', userId: 'user-1' }] },
   }));
 
-  assert.equal(result.userMusicRoots[0].status, 'healthy');
-  assert.equal(result.userMusicRoots[0].path, '/data/music/users/family/alice');
-  assert.match(result.userMusicRoots[0].message, /will be created during import apply/);
+  assert.equal(result.summary.status, 'healthy');
+  assert.equal(Object.hasOwn(result, 'userMusicRoots'), false);
+  assert.equal(checked.some((value) => value.startsWith('/data/music/')), false);
 });

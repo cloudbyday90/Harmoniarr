@@ -67,17 +67,6 @@ export function formatMappingLabel(index) {
 }
 
 /**
- * Returns a 1-based display label for a per-user library folder by its
- * 0-based index. Uses "folder" rather than "root" to match admin vocabulary.
- *
- * @param {number} index - 0-based index
- * @returns {string} e.g. "Per-user folder 1"
- */
-export function formatUserRootLabel(index) {
-  return `Per-user folder ${Number(index) + 1}`;
-}
-
-/**
  * Normalises raw backend path-validation notes before display. Replaces
  * internal service names and terminology with operator-friendly language.
  * Returns null for falsy inputs so callers can use a v-if guard.
@@ -200,7 +189,6 @@ export function getFolderReadinessAttention(validation) {
   const groups = [
     validation?.roots,
     validation?.downloadMappings,
-    validation?.userMusicRoots,
   ];
 
   return groups

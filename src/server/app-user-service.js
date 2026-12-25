@@ -25,7 +25,6 @@ import { buildMediaRequestTargetEligibility } from './media-request-target-eligi
 import { createAppUserPermissionService } from './app-user-permission-service.js';
 import { buildLocalAuthStatus } from './local-auth-readiness.js';
 import { buildPlexLibraryAccessPolicy } from './plex-library-access-policy.js';
-import { normalizeOptionalManagedLibraryRelativeRoot } from './paths/user-music-root-service.js';
 import { hashPassword } from './security.js';
 import { normalizeUsername, validatePassword } from './validators/auth-validator.js';
 import {
@@ -188,7 +187,6 @@ function mapAppUserRow(row, permissionService) {
     isDisabled: row.is_disabled,
     lastLoginAt: row.last_login_at,
     localAuth: buildLocalAuthStatus(row),
-    managedLibraryRelativeRoot: row.managed_library_relative_root ?? null,
     mediaRequestTarget: buildMediaRequestTargetEligibility({
       isDisabled: row.is_disabled,
       plexProfile,
@@ -204,10 +202,6 @@ function mapAppUserRow(row, permissionService) {
 }
 
 const mapDatabaseError = mapDatabaseErrorWithConstraints({
-  app_users_managed_library_relative_root_unique: {
-    code: 'app_user_managed_library_root_conflict',
-    message: 'Another user already owns that managed library subdirectory',
-  },
   app_users_email_unique: {
     code: 'app_user_email_conflict',
     message: 'A user with that email already exists',
@@ -322,11 +316,8 @@ export function createAppUserService({
     return result.rows.map((row) => mapAppUserRow(row, permissionService));
   }
 
-  async function createAppUser({ actorUserId, managedLibraryRelativeRoot, password, requestMetadata, role = 'requester', username }) {
+  async function createAppUser({ actorUserId, password, requestMetadata, role = 'requester', username }) {
     const normalizedActorUserId = normalizeUserId(actorUserId);
-    const normalizedManagedLibraryRelativeRoot = normalizeOptionalManagedLibraryRelativeRoot(managedLibraryRelativeRoot, {
-      fieldName: 'managedLibraryRelativeRoot',
-    }) ?? null;
     const normalizedUsername = normalizeUsername(username);
     const normalizedRole = permissionService.normalizeAppUserRole(role);
     const passwordHash = await hashPasswordFn(validatePassword(password));
@@ -339,14 +330,13 @@ export function createAppUserService({
             username,
             password_hash,
             role,
-            managed_library_relative_root,
             must_change_password,
             password_changed_at
           )
-          VALUES ($1, $2, $3, $4, TRUE, NOW())
+          VALUES ($1, $2, $3, TRUE, NOW())
           RETURNING *
         `,
-        [normalizedUsername, passwordHash, normalizedRole, normalizedManagedLibraryRelativeRoot],
+        [normalizedUsername, passwordHash, normalizedRole],
       );
     } catch (error) {
       throw mapDatabaseError(error);
@@ -358,7 +348,6 @@ export function createAppUserService({
       actorUserId: normalizedActorUserId,
       actorType: 'user',
       details: {
-        managedLibraryRelativeRoot: user.managedLibraryRelativeRoot,
         role: user.role,
         username: user.username,
       },
@@ -373,7 +362,7 @@ export function createAppUserService({
     return user;
   }
 
-  async function updateAppUser({ actorUserId, isDisabled, managedLibraryRelativeRoot, requestMetadata, role, userId }) {
+  async function updateAppUser({ actorUserId, isDisabled, requestMetadata, role, userId }) {
     const normalizedActorUserId = normalizeUserId(actorUserId);
     const normalizedUserId = normalizeUserId(userId);
     const updates = [];
@@ -394,13 +383,6 @@ export function createAppUserService({
 
       values.push(isDisabled);
       updates.push(`is_disabled = $${values.length}`);
-    }
-
-    if (managedLibraryRelativeRoot !== undefined) {
-      values.push(normalizeOptionalManagedLibraryRelativeRoot(managedLibraryRelativeRoot, {
-        fieldName: 'managedLibraryRelativeRoot',
-      }));
-      updates.push(`managed_library_relative_root = $${values.length}`);
     }
 
     if (updates.length === 0) {
@@ -431,7 +413,6 @@ export function createAppUserService({
       actorType: 'user',
       details: {
         isDisabled: user.isDisabled,
-        managedLibraryRelativeRoot: user.managedLibraryRelativeRoot,
         role: user.role,
         username: user.username,
       },

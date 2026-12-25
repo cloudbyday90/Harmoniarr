@@ -299,7 +299,6 @@ export function createApp({
   });
   const appUserModule = buildAppUserModule({
     accountClaimService: baseAppUserModule.accountClaimService,
-    appUserProvisioningService: baseAppUserModule.appUserProvisioningService,
     appUserService: baseAppUserModule.appUserService,
     permissionService: baseAppUserModule.permissionService,
     plexDirectoryImportService,

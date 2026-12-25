@@ -72,7 +72,6 @@ test('createAppUserService lists users with resolved permission sets', async (t)
       unlinkPlexBlockedReason: null,
       unlinkPlexReady: true,
     },
-    managedLibraryRelativeRoot: 'listeners/listener',
     mediaRequestTarget: {
       eligible: true,
       needsOperatorReview: false,
@@ -114,7 +113,6 @@ test('createAppUserService creates a user with the requested role and audit evid
 
   const user = await service.createAppUser({
     actorUserId: 'admin-1',
-    managedLibraryRelativeRoot: 'owned/curator',
     password: 'password-1234',
     requestMetadata: {
       ipAddress: '203.0.113.9',
@@ -131,14 +129,13 @@ test('createAppUserService creates a user with the requested role and audit evid
             username,
             password_hash,
             role,
-            managed_library_relative_root,
             must_change_password,
             password_changed_at
           )
-          VALUES ($1, $2, $3, $4, TRUE, NOW())
+          VALUES ($1, $2, $3, TRUE, NOW())
           RETURNING *
         `,
-    ['curator', 'hashed-password', 'operator', 'owned/curator'],
+    ['curator', 'hashed-password', 'operator'],
   ]);
   assert.deepEqual(user, {
     authProvider: 'local',
@@ -155,7 +152,6 @@ test('createAppUserService creates a user with the requested role and audit evid
       unlinkPlexBlockedReason: null,
       unlinkPlexReady: true,
     },
-    managedLibraryRelativeRoot: 'owned/curator',
     mediaRequestTarget: {
       eligible: true,
       needsOperatorReview: false,
@@ -199,7 +195,6 @@ test('createAppUserService updates user role and disabled state', async (t) => {
   const user = await service.updateAppUser({
     actorUserId: 'admin-1',
     isDisabled: true,
-    managedLibraryRelativeRoot: 'owned/listener',
     requestMetadata: { ipAddress: '203.0.113.9', userAgent: 'HarmoniarrTest/1.0' },
     role: 'requester',
     userId: 'user-2',
@@ -208,7 +203,6 @@ test('createAppUserService updates user role and disabled state', async (t) => {
   assert.equal(query.mock.callCount(), 1);
   assert.equal(user.authProvider, 'local');
   assert.equal(user.isDisabled, true);
-  assert.equal(user.managedLibraryRelativeRoot, 'owned/listener');
   assert.equal(user.role, 'requester');
   assert.deepEqual(user.permissions, ['import.preview.self', 'media.request', 'playlist.submit']);
 });
@@ -283,7 +277,7 @@ test('createAppUserService resolves users by id for import target ownership look
   const user = await service.getAppUserById({ userId: 'user-1' });
 
   assert.equal(user.id, 'user-1');
-  assert.equal(user.managedLibraryRelativeRoot, 'listeners/listener');
+  assert.equal(Object.hasOwn(user, 'managedLibraryRelativeRoot'), false);
 });
 
 test('createAppUserService resets a user password, requires password change, and revokes sessions', async (t) => {

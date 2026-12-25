@@ -81,7 +81,7 @@ export function buildUsersAccessPosture({
     ],
     message: accountCount > 0
       ? `Review ${isFiltered ? 'the matching accounts' : (isCompleteList ? 'the listed accounts' : `${loadedCount} loaded accounts`)} below. Role and sign-in changes take effect only after saving, and the server authorizes every action.`
-      : 'No accounts are loaded yet. Add a user only when someone needs their own sign-in or personal library folder.',
+      : 'No accounts are loaded yet. Add a user only when someone needs their own sign-in.',
     statusLabel: accountCount > 0 ? 'Access overview' : 'No accounts loaded',
     tone: disabledCount > 0 ? 'warning' : 'info',
   };

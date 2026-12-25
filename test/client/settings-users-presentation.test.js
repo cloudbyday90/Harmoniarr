@@ -32,7 +32,6 @@ import {
   formatUserCountLabel,
   formatUserRole,
   formatUserRoleTone,
-  hasPendingManagedLibraryRootChanges,
   plexLibraryAccessPolicyLabel,
   plexLibraryAccessPolicyTone,
 } from '../../src/client/lib/settings-users-presentation.js';
@@ -226,42 +225,6 @@ describe('describePlexLocalAuthStatus', () => {
       localAuth: { unlinkPlexReady: true, mustChangePassword: false },
     });
     assert.ok(!result.toLowerCase().includes('prompted to change'));
-  });
-});
-
-describe('hasPendingManagedLibraryRootChanges', () => {
-  it('returns false when both are equal', () => {
-    assert.equal(hasPendingManagedLibraryRootChanges({
-      pendingManagedLibraryRelativeRoot: 'family/alice',
-      managedLibraryRelativeRoot: 'family/alice',
-    }), false);
-  });
-  it('returns true when pending differs from saved', () => {
-    assert.equal(hasPendingManagedLibraryRootChanges({
-      pendingManagedLibraryRelativeRoot: 'family/bob',
-      managedLibraryRelativeRoot: 'family/alice',
-    }), true);
-  });
-  it('returns false when both are empty string', () => {
-    assert.equal(hasPendingManagedLibraryRootChanges({
-      pendingManagedLibraryRelativeRoot: '',
-      managedLibraryRelativeRoot: '',
-    }), false);
-  });
-  it('treats null and empty string as equivalent', () => {
-    assert.equal(hasPendingManagedLibraryRootChanges({
-      pendingManagedLibraryRelativeRoot: null,
-      managedLibraryRelativeRoot: '',
-    }), false);
-  });
-  it('returns true when pending is set but saved is empty', () => {
-    assert.equal(hasPendingManagedLibraryRootChanges({
-      pendingManagedLibraryRelativeRoot: 'family/alice',
-      managedLibraryRelativeRoot: null,
-    }), true);
-  });
-  it('returns false for null user', () => {
-    assert.equal(hasPendingManagedLibraryRootChanges(null), false);
   });
 });
 

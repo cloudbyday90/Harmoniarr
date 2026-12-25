@@ -23,7 +23,6 @@ import {
   applyPlexUserImport as defaultApplyPlexUserImport,
   createUser as defaultCreateUser,
   issueUserClaimCode as defaultIssueUserClaimCode,
-  provisionUserManagedLibraryRoot as defaultProvisionUserManagedLibraryRoot,
   reconcilePlexLinkedAccount as defaultReconcilePlexLinkedAccount,
   relinkPlexUserConflict as defaultRelinkPlexUserConflict,
   resetUserPassword as defaultResetUserPassword,
@@ -40,7 +39,6 @@ export function useSettingsUserMutations({
   clearPlexLinkFn = defaultClearPlexLink,
   createUserFn = defaultCreateUser,
   updateUserFn = defaultUpdateUser,
-  provisionUserManagedLibraryRootFn = defaultProvisionUserManagedLibraryRoot,
   issueUserClaimCodeFn = defaultIssueUserClaimCode,
   resetUserPasswordFn = defaultResetUserPassword,
   unlinkPlexUserFn = defaultUnlinkPlexUser,
@@ -61,7 +59,6 @@ export function useSettingsUserMutations({
   const linkedUsersById = computed(() => new Map(users.value.map((user) => [user.id, user])));
 
   const newUserForm = reactive({
-    managedLibraryRelativeRoot: '',
     password: '',
     role: 'requester',
     username: '',
@@ -74,10 +71,8 @@ export function useSettingsUserMutations({
       claimCodeExpiresAt: overrides.claimCodeExpiresAt ?? null,
       issuingClaimCode: false,
       pendingIsDisabled: Boolean(user.isDisabled),
-      pendingManagedLibraryRelativeRoot: user.managedLibraryRelativeRoot ?? '',
       pendingPasswordReset: '',
       pendingRole: user.role,
-      provisioning: false,
       resettingPassword: false,
       saving: false,
       unlinkingPlex: false,
@@ -85,7 +80,6 @@ export function useSettingsUserMutations({
   }
 
   function resetNewUserForm() {
-    newUserForm.managedLibraryRelativeRoot = '';
     newUserForm.password = '';
     newUserForm.role = roleOptions.value.includes('requester') ? 'requester' : (roleOptions.value[0] ?? 'requester');
     newUserForm.username = '';
@@ -211,7 +205,6 @@ export function useSettingsUserMutations({
     successMessage.value = '';
     try {
       const payload = await createUserFn({
-        managedLibraryRelativeRoot: newUserForm.managedLibraryRelativeRoot,
         password: newUserForm.password,
         role: newUserForm.role,
         username: newUserForm.username,
@@ -233,7 +226,6 @@ export function useSettingsUserMutations({
     try {
       const payload = await updateUserFn(user.id, {
         isDisabled: user.pendingIsDisabled,
-        managedLibraryRelativeRoot: user.pendingManagedLibraryRelativeRoot,
         role: user.pendingRole,
       });
       replaceUserEntry(payload.user, {
@@ -245,26 +237,6 @@ export function useSettingsUserMutations({
     } catch (error) {
       user.saving = false;
       errorMessage.value = getErrorMessage(error, 'User update failed');
-    }
-  }
-
-  async function provisionManagedUserLibraryRoot(user) {
-    user.provisioning = true;
-    errorMessage.value = '';
-    successMessage.value = '';
-    try {
-      const payload = await provisionUserManagedLibraryRootFn(user.id);
-      replaceUserEntry(payload.user, {
-        claimCode: user.claimCode,
-        claimCodeExpiresAt: user.claimCodeExpiresAt,
-      });
-      successMessage.value = payload.provisioning?.created
-        ? `Managed library folder provisioned for ${payload.user.username}.`
-        : `Managed library folder already existed for ${payload.user.username}.`;
-      if (revalidateUsers) void revalidateUsers();
-    } catch (error) {
-      user.provisioning = false;
-      errorMessage.value = getErrorMessage(error, 'Managed library folder provisioning failed');
     }
   }
 
@@ -345,7 +317,6 @@ export function useSettingsUserMutations({
     linkedUsersById,
     loadPlexUserImportPreview,
     newUserForm,
-    provisionManagedUserLibraryRoot,
     relinkPlexConflict,
     resetManagedUserPassword,
     resetNewUserForm,

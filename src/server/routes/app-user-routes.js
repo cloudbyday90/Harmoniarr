@@ -17,7 +17,6 @@
  */
 
 import { createAppUserDetailService } from '../app-user-detail-service.js';
-import { createAppUserProvisioningService } from '../app-user-provisioning-service.js';
 import { createAppUserService } from '../app-user-service.js';
 import { createAccountSecurityService } from '../account-security-service.js';
 import { createRequestAuthDependencies } from '../auth-module.js';
@@ -25,9 +24,6 @@ import { asyncRoute, sanitizePageLimit, sanitizePageOffset } from '../http.js';
 import { skipRateLimitMiddleware } from '../request-rate-limiter.js';
 
 const defaultAppUserService = createAppUserService();
-const defaultAppUserProvisioningService = createAppUserProvisioningService({
-  getAppUserById: defaultAppUserService.getAppUserById,
-});
 const defaultAppUserDetailService = createAppUserDetailService();
 const defaultAccountSecurityService = createAccountSecurityService();
 const defaultRequestAuthDependencies = createRequestAuthDependencies();
@@ -38,7 +34,6 @@ export function registerAppUserRoutes(app, {
   applyPlexDirectoryImport = null,
   buildPlexLinkedAccountOverview = null,
   buildPlexDirectoryImportPreview = null,
-  claimManagedLibraryRoot = defaultAppUserProvisioningService.claimManagedLibraryRoot,
   countAppUsers = defaultAppUserService.countAppUsers,
   createAppUser = defaultAppUserService.createAppUser,
   getAppUserById = defaultAppUserService.getAppUserById,
@@ -56,7 +51,6 @@ export function registerAppUserRoutes(app, {
   reconcilePlexLinkedAccount = null,
   relinkPlexDirectoryConflict = null,
   resetAppUserPassword = defaultAppUserService.resetAppUserPassword,
-  provisionManagedLibraryRoot = defaultAppUserProvisioningService.provisionManagedLibraryRoot,
   unlinkPlexAppUser = null,
   requireAdminSession = defaultRequestAuthDependencies.requireAdminSession,
   requireCsrf = defaultRequestAuthDependencies.requireCsrf,
@@ -142,7 +136,6 @@ export function registerAppUserRoutes(app, {
 
     const user = await createAppUser({
       actorUserId: session.appUserId,
-      managedLibraryRelativeRoot: request.body?.managedLibraryRelativeRoot,
       password: request.body?.password,
       requestMetadata: getRequestMetadata(request),
       role: request.body?.role,
@@ -163,7 +156,6 @@ export function registerAppUserRoutes(app, {
     const user = await updateAppUser({
       actorUserId: session.appUserId,
       isDisabled: request.body?.isDisabled,
-      managedLibraryRelativeRoot: request.body?.managedLibraryRelativeRoot,
       requestMetadata: getRequestMetadata(request),
       role: request.body?.role,
       userId: request.params.userId,
@@ -247,23 +239,6 @@ export function registerAppUserRoutes(app, {
     });
   }));
 
-  app.post('/api/v1/users/:userId/provision-managed-library-root', limitAppUserAdminMutations, asyncRoute(async (request, response) => {
-    const session = await requireFreshAdminSession(request);
-    requireCsrf(request, session);
-
-    const result = await provisionManagedLibraryRoot({
-      actorUserId: session.appUserId,
-      requestMetadata: getRequestMetadata(request),
-      userId: request.params.userId,
-    });
-
-    response.status(201).json({
-      ok: true,
-      provisioning: result.provisioning,
-      user: result.user,
-    });
-  }));
-
   app.get('/api/v1/users/me/preferences', asyncRoute(async (request, response) => {
     const session = await requireFreshSession(request);
 
@@ -284,23 +259,6 @@ export function registerAppUserRoutes(app, {
     });
 
     response.json({ ok: true, preferences });
-  }));
-
-  app.post('/api/v1/users/me/claim-managed-library-root', limitAppUserPreferencesMutations, asyncRoute(async (request, response) => {
-    const session = await requireFreshSession(request);
-    requireCsrf(request, session);
-
-    const result = await claimManagedLibraryRoot({
-      actorUserId: session.appUserId,
-      managedLibraryRelativeRoot: request.body?.managedLibraryRelativeRoot,
-      requestMetadata: getRequestMetadata(request),
-    });
-
-    response.status(201).json({
-      ok: true,
-      provisioning: result.provisioning,
-      user: result.user,
-    });
   }));
 
   if (typeof buildPlexDirectoryImportPreview === 'function') {

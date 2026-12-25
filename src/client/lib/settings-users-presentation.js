@@ -36,7 +36,7 @@ export function formatAuthProvider(provider) {
 }
 
 export function buildUsersEmptyStateBody() {
-  return "Once you've added users, their accounts will appear here. You can link Plex accounts and set up personal library folders from each user's card.";
+  return "Once you've added users, their accounts will appear here. You can link Plex accounts and change access from each user's card.";
 }
 
 export function formatPlexLinkStatusDetail(plexStatus) {
@@ -89,10 +89,6 @@ export function describePlexLocalAuthStatus(user) {
     return `Local sign-in is ready${changedAt}. You can safely remove the Plex link without deleting the app user.${changeNotice}`;
   }
   return 'Unlink is blocked until a temporary password is set or the user completes account claim with a local password.';
-}
-
-export function hasPendingManagedLibraryRootChanges(user) {
-  return (user?.pendingManagedLibraryRelativeRoot ?? '') !== (user?.managedLibraryRelativeRoot ?? '');
 }
 
 export function formatPlexProfileClassification(classification) {

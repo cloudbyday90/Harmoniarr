@@ -450,3 +450,33 @@ test('createSettingsService persists artwork settings updates through the shared
   assert.deepEqual(result.updates, persistSettingsFn.mock.calls[0].arguments[0]);
 });
 
+
+test('createSettingsService leaves saved personal folders alone when another path changes', async (t) => {
+  const { pool } = createPool(t);
+  const base = createBaseSettings();
+  const userMusicRoots = [{ relativeRoot: 'family/alice', userId: 'user-1' }];
+  const settings = { ...base, paths: { ...base.paths, userMusicRoots } };
+  const persistSettingsFn = t.mock.fn(async () => settings);
+  const settingsService = createSettingsService({
+    automaticDownloadFolderReadinessService: { getAutomaticDownloadFolderReadiness: async () => ({ ready: false }) },
+    getPoolFn: () => pool,
+    loadSettingsFn: async () => settings,
+    pathValidationService: { validateSettingsPaths: async () => ({ summary: { status: 'healthy' } }) },
+    persistSettingsFn,
+    providerCredentialsService: createNoopProviderCredentialsService(),
+    recordAuditEventFn: async () => {},
+    slskdConfigService: {
+      buildSecretMutation: (patch) => ({ apply: async () => {}, sanitizedPatch: patch, updatedKeys: [] }),
+      buildSecretStatus: async () => ({}),
+    },
+  });
+
+  const payload = await settingsService.updateSettings({
+    patch: { paths: { music: '/data/music-new' } },
+    actorUserId: 'user-1',
+    requestMetadata: { ipAddress: '127.0.0.1', userAgent: 'test' },
+  });
+
+  assert.deepEqual(persistSettingsFn.mock.calls[0].arguments[0].map((update) => update.settingKey), ['music']);
+  assert.deepEqual(payload.settings.paths.userMusicRoots, userMusicRoots);
+});

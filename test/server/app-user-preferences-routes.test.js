@@ -35,11 +35,9 @@ function createPreferencesRouteTestApp(overrides = {}) {
     registerAppUserRoutes(app, {
       // Provide no-op stubs for all required deps so the router registers cleanly.
       createAppUser: async () => {},
-      claimManagedLibraryRoot: async () => {},
       getUserPreferences: async () => DEFAULT_PREFERENCES,
       listAppUsers: async () => [],
       resetAppUserPassword: async () => {},
-      provisionManagedLibraryRoot: async () => {},
       requireAdminSession: async () => TEST_SESSION,
       requireCsrf: () => {},
       requireFreshAdminSession: async () => TEST_SESSION,

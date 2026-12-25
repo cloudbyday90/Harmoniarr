@@ -65,13 +65,6 @@ export function resetUserPassword(userId, password) {
   });
 }
 
-export function provisionUserManagedLibraryRoot(userId) {
-  return apiRequest(`/api/v1/users/${encodeURIComponent(userId)}/provision-managed-library-root`, {
-    method: 'POST',
-    includeCsrf: true,
-  });
-}
-
 export function previewPlexUserImport() {
   return apiRequest('/api/v1/users/imports/plex/preview');
 }

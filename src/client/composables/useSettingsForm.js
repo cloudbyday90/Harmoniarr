@@ -20,7 +20,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { getErrorMessage } from '../lib/error-utils.js';
 import { fetchSettings as defaultFetchSettings, updateSettings as defaultUpdateSettings } from '../lib/settings-api.js';
 import { buildSettingsFormFingerprint } from '../lib/settings-form-fingerprint.js';
-import { buildSettingsUpdatePayload, normalizeDownloadMappings, normalizeUserMusicRoots } from '../lib/settings-form.js';
+import { buildSettingsUpdatePayload, normalizeDownloadMappings } from '../lib/settings-form.js';
 import { formatCommaSeparatedList } from '../lib/settings-media-storage-presentation.js';
 import { buildSettingsSaveSuccessMessage } from '../lib/settings-save-presentation.js';
 
@@ -117,7 +117,6 @@ export function useSettingsForm({
       music: '',
       staging: '',
       transcodeTemp: '',
-      userMusicRoots: [],
     },
     slskd: {
       apiKey: '',
@@ -175,7 +174,6 @@ export function useSettingsForm({
     Object.assign(form.paths, {
       ...payload.settings.paths,
       downloadMappings: form.paths.downloadMappings,
-      userMusicRoots: form.paths.userMusicRoots,
     });
     Object.assign(form.slskd, {
       ...form.slskd,
@@ -203,11 +201,6 @@ export function useSettingsForm({
       0,
       form.paths.downloadMappings.length,
       ...normalizeDownloadMappings(payload.settings.paths?.downloadMappings),
-    );
-    form.paths.userMusicRoots.splice(
-      0,
-      form.paths.userMusicRoots.length,
-      ...normalizeUserMusicRoots(payload.settings.paths?.userMusicRoots),
     );
     if (extraApply) extraApply(payload);
     savedFingerprint.value = buildSettingsFormFingerprint(form);

@@ -23,13 +23,6 @@ export function createEmptyDownloadMapping() {
   };
 }
 
-export function createEmptyUserMusicRoot() {
-  return {
-    relativeRoot: '',
-    userId: '',
-  };
-}
-
 function parseCommaSeparatedStrings(value, fieldName) {
   if (typeof value !== 'string') {
     throw new Error(`${fieldName} must be a comma-separated string`);
@@ -67,15 +60,6 @@ export function normalizeDownloadMappings(value) {
     : [];
 }
 
-export function normalizeUserMusicRoots(value) {
-  return Array.isArray(value)
-    ? value.map((entry) => ({
-      relativeRoot: typeof entry?.relativeRoot === 'string' ? entry.relativeRoot : '',
-      userId: typeof entry?.userId === 'string' ? entry.userId : '',
-    }))
-    : [];
-}
-
 export function buildSettingsUpdatePayload(form) {
   const slskdProviderMode = form.slskd.providerMode ?? 'external';
   const payload = {
@@ -100,9 +84,11 @@ export function buildSettingsUpdatePayload(form) {
     security: { ...form.security },
     system: { ...form.system },
     paths: {
-      ...form.paths,
       downloadMappings: normalizeDownloadMappings(form.paths.downloadMappings),
-      userMusicRoots: normalizeUserMusicRoots(form.paths.userMusicRoots),
+      downloads: form.paths.downloads,
+      music: form.paths.music,
+      staging: form.paths.staging,
+      transcodeTemp: form.paths.transcodeTemp,
     },
     library: { ...form.library },
     scoring: { ...form.scoring },
