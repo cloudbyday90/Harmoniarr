@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createImportCandidateCanonicalNamingService } from '../../src/server/import-candidates/import-candidate-canonical-naming-service.js';
+import { createLibraryNamingService } from '../../src/server/library/library-naming-service.js';
+
+const createNamingService = (options) => createImportCandidateCanonicalNamingService({
+  libraryNamingService: createLibraryNamingService({ loadSettingsFn: async () => ({}) }),
+  ...options,
+});
 
 function createMetadataFixtures() {
   return {
@@ -35,7 +41,7 @@ function createMetadataFixtures() {
 
 test('createImportCandidateCanonicalNamingService builds canonical album and track names for discovery-linked candidates', async () => {
   const fixtures = createMetadataFixtures();
-  const service = createImportCandidateCanonicalNamingService({
+  const service = createNamingService({
     findMetadataReleaseIdBySearchId: async ({ searchId }) => {
       assert.equal(searchId, 'search-1');
       return 'release-1';
@@ -71,7 +77,7 @@ test('createImportCandidateCanonicalNamingService builds canonical album and tra
 
 test('createImportCandidateCanonicalNamingService keeps canonical track naming for audio files while mirroring extras', async () => {
   const fixtures = createMetadataFixtures();
-  const service = createImportCandidateCanonicalNamingService({
+  const service = createNamingService({
     findMetadataReleaseIdBySearchId: async () => 'release-1',
     getMetadataArtistByIdFn: async () => fixtures.artist,
     getMetadataReleaseByIdFn: async () => fixtures.release,
@@ -110,7 +116,7 @@ test('createImportCandidateCanonicalNamingService keeps canonical track naming f
 
 test('createImportCandidateCanonicalNamingService falls back when audio track counts do not match canonical metadata', async () => {
   const fixtures = createMetadataFixtures();
-  const service = createImportCandidateCanonicalNamingService({
+  const service = createNamingService({
     findMetadataReleaseIdBySearchId: async () => 'release-1',
     getMetadataArtistByIdFn: async () => fixtures.artist,
     getMetadataReleaseByIdFn: async () => fixtures.release,
@@ -143,4 +149,34 @@ test('createImportCandidateCanonicalNamingService falls back when audio track co
   assert.equal(namingPlan.canApply, false);
   assert.equal(namingPlan.strategy, 'mirror_candidate_path');
   assert.equal(namingPlan.warnings[0].code, 'canonical_naming_track_count_mismatch');
+});
+
+test('songs keep their own names when the other person lists the files out of order', async () => {
+  const fixtures = createMetadataFixtures();
+  const service = createNamingService({
+    findMetadataReleaseIdBySearchId: async () => 'release-1',
+    getMetadataArtistByIdFn: async () => fixtures.artist,
+    getMetadataReleaseByIdFn: async () => fixtures.release,
+    getMetadataReleaseGroupByIdFn: async () => fixtures.releaseGroup,
+    listMetadataMediaByReleaseIdFn: async () => fixtures.mediaRows,
+    listMetadataTracksByReleaseIdFn: async () => ['Foil', 'Montreal', 'Silverside'].map((title, index) => ({
+      id: `track-${index + 1}`, metadata_medium_id: 'medium-1', position: index + 1, title,
+    })),
+  });
+
+  const namingPlan = await service.resolveCanonicalImportNaming({
+    candidate: {
+      id: 'candidate-1',
+      sourceSearchId: 'search-1',
+      files: ['03 Silverside.flac', '01 Foil.flac', '02 Montreal.flac'].map((filename, index) => ({
+        id: filename, extension: 'flac', filename, sourceFileIndex: index,
+      })),
+    },
+  });
+
+  assert.deepEqual(Object.fromEntries(namingPlan.fileNamesById), {
+    '03 Silverside.flac': '03 - Silverside.flac',
+    '01 Foil.flac': '01 - Foil.flac',
+    '02 Montreal.flac': '02 - Montreal.flac',
+  });
 });

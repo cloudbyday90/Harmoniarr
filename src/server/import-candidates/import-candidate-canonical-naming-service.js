@@ -17,8 +17,13 @@
  */
 
 import { posix as path } from 'node:path';
-import { isAudioFileExtension, normalizeFileExtension } from '../library/library-file-type-policy.js';
+import { normalizeFileExtension } from '../library/library-file-type-policy.js';
 import { createLibraryNamingService } from '../library/library-naming-service.js';
+import {
+  assignReleaseTracksToFiles,
+  buildOrderedReleaseTracks,
+  listReleaseAudioFiles,
+} from '../library/release-track-file-assignment.js';
 import { findMetadataReleaseIdBySearchId } from './import-candidate-release-hint-service.js';
 import {
   getMetadataArtistById,
@@ -30,36 +35,6 @@ import {
 
 function buildWarning(code, message) {
   return { code, message };
-}
-
-function buildTracksByMedium(trackRows) {
-  const mapped = new Map();
-
-  for (const trackRow of trackRows) {
-    const tracks = mapped.get(trackRow.metadata_medium_id) ?? [];
-    tracks.push(trackRow);
-    mapped.set(trackRow.metadata_medium_id, tracks);
-  }
-
-  for (const tracks of mapped.values()) {
-    tracks.sort((left, right) => left.position - right.position);
-  }
-
-  return mapped;
-}
-
-function buildOrderedReleaseTracks({ mediaRows, trackRows }) {
-  const tracksByMedium = buildTracksByMedium(trackRows);
-
-  return [...mediaRows]
-    .sort((left, right) => left.position - right.position)
-    .flatMap((mediumRow) => (tracksByMedium.get(mediumRow.id) ?? []).map((trackRow) => ({
-      discNumber: mediumRow.position,
-      mediumId: mediumRow.id,
-      position: trackRow.position,
-      title: trackRow.title,
-      trackId: trackRow.id,
-    })));
 }
 
 export function createImportCandidateCanonicalNamingService({
@@ -108,16 +83,15 @@ export function createImportCandidateCanonicalNamingService({
       return null;
     }
 
-    const audioFiles = [...(candidate.files ?? [])]
-      .filter((file) => isAudioFileExtension(file.extension))
-      .sort((left, right) => Number(left.sourceFileIndex ?? 0) - Number(right.sourceFileIndex ?? 0));
+    const audioFiles = listReleaseAudioFiles(candidate.files);
     const orderedTracks = buildOrderedReleaseTracks({ mediaRows, trackRows });
 
     if (orderedTracks.length === 0) {
       return null;
     }
 
-    if (audioFiles.length !== orderedTracks.length) {
+    const tracksByFileId = assignReleaseTracksToFiles({ files: audioFiles, orderedTracks });
+    if (!tracksByFileId) {
       return {
         canApply: false,
         strategy: 'mirror_candidate_path',
@@ -141,8 +115,8 @@ export function createImportCandidateCanonicalNamingService({
     const plannedFileNames = new Set();
     const isMultiDisc = mediaRows.length > 1;
 
-    for (const [index, audioFile] of audioFiles.entries()) {
-      const track = orderedTracks[index];
+    for (const audioFile of audioFiles) {
+      const track = tracksByFileId.get(audioFile.id);
       const filename = await libraryNamingService.buildTrackFilename({
         discNumber: track.discNumber,
         extension: normalizeFileExtension(audioFile.extension),
