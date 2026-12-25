@@ -79,6 +79,13 @@ export function formatNetworkSearchError(rawError) {
 
 // ── Network connection status ─────────────────────────────────────────────────
 
+/** What `/api/v1/slskd/status` answers, in words an owner understands. */
+const SERVER_STATUSES = {
+  degraded: { label: 'Not ready', tone: 'warning' },
+  healthy: { label: 'Connected', tone: 'success' },
+  unavailable: { label: 'Not connected', tone: 'danger' },
+};
+
 /**
  * Map a slskd status object to a UI tone (success / warning / danger / info).
  *
@@ -86,6 +93,7 @@ export function formatNetworkSearchError(rawError) {
  * @returns {'success'|'warning'|'danger'|'info'}
  */
 export function buildNetworkStatusTone(statusObj) {
+  if (SERVER_STATUSES[statusObj?.status]) return SERVER_STATUSES[statusObj.status].tone;
   const state = statusObj?.state ?? statusObj?.connectionState;
   if (state === 'connected' || state === 'ready' || state === 'online') return 'success';
   if (state === 'connecting' || state === 'reconnecting') return 'warning';
@@ -102,6 +110,7 @@ export function buildNetworkStatusTone(statusObj) {
  */
 export function buildNetworkStatusLabel(statusObj, isProbing) {
   if (isProbing && !statusObj) return 'Checking connection…';
+  if (SERVER_STATUSES[statusObj?.status]) return SERVER_STATUSES[statusObj.status].label;
   const state = statusObj?.state ?? statusObj?.connectionState;
   if (!state) return 'Status unknown';
   return state.charAt(0).toUpperCase() + state.slice(1);

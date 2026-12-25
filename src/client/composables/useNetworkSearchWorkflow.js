@@ -128,16 +128,19 @@ export function useNetworkSearchWorkflow({
     }
   }
 
+  /** The results are read last, so a search that has ended always brings all of them. */
+  async function readSearch(searchId) {
+    const nextState = await fetchSearchState({ searchId });
+    return { nextResponses: await fetchResponses({ searchId }), nextState };
+  }
+
   async function revalidate() {
     if (destroyed || !currentSearchId) {
       return;
     }
     isRevalidating.value = true;
     try {
-      const [nextResponses, nextState] = await Promise.all([
-        fetchResponses({ searchId: currentSearchId }),
-        fetchSearchState({ searchId: currentSearchId }),
-      ]);
+      const { nextResponses, nextState } = await readSearch(currentSearchId);
       if (destroyed) {
         return;
       }
@@ -162,10 +165,7 @@ export function useNetworkSearchWorkflow({
       return;
     }
     try {
-      const [nextResponses, nextState] = await Promise.all([
-        fetchResponses({ searchId }),
-        fetchSearchState({ searchId }),
-      ]);
+      const { nextResponses, nextState } = await readSearch(searchId);
 
       if (pollToken !== activePollToken || destroyed) {
         return;

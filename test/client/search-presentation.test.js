@@ -215,6 +215,13 @@ test('buildNetworkStatusLabel returns Status unknown for empty status object', (
   assert.equal(buildNetworkStatusLabel({}, false), 'Status unknown');
 });
 
+test('the Soulseek status the server sends has a label and a tone', () => {
+  const shown = ['healthy', 'degraded', 'unavailable'].map((status) => [
+    buildNetworkStatusLabel({ status }, false), buildNetworkStatusTone({ status }),
+  ]);
+  assert.deepEqual(shown, [['Connected', 'success'], ['Not ready', 'warning'], ['Not connected', 'danger']]);
+});
+
 test('buildNetworkStatusLabel capitalises connected state', () => {
   assert.equal(buildNetworkStatusLabel({ state: 'connected' }, false), 'Connected');
 });

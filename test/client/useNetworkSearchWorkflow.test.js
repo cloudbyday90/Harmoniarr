@@ -117,6 +117,26 @@ describe('useNetworkSearchWorkflow', () => {
     wf.destroy();
   });
 
+  test('a search that finishes between two questions keeps its last results', async () => {
+    // slskd hands over the results when the search ends, here while the page is asking.
+    let finished = false;
+    const wf = useNetworkSearchWorkflow({
+      ...makeMocks(),
+      fetchResponses: async () => (finished ? [{ fileCount: 4, username: 'peer-1' }] : []),
+      fetchSearchState: async () => { finished = true; return { isComplete: true, state: 'Completed' }; },
+      pollIntervalMs: 0,
+    });
+
+    wf.networkQuery.value = 'Test';
+    await wf.runNetworkSearch();
+    assert.equal(wf.responses.value.length, 1);
+
+    finished = false;
+    await wf.revalidate();
+    assert.equal(wf.responses.value.length, 1);
+    wf.destroy();
+  });
+
   test('revalidate is no-op before first search', async () => {
     let fetchCount = 0;
     const wf = useNetworkSearchWorkflow({
