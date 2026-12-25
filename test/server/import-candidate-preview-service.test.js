@@ -81,76 +81,30 @@ test('createImportCandidatePreviewService blocks ambiguous relative candidates w
   assert.equal(preview.naming.filePreviews[0].sourcePath, null);
 });
 
-test('createImportCandidatePreviewService plans per-user library placement when target user context is provided', async () => {
-  const service = createImportCandidatePreviewService({
-    getAppUserById: async () => ({
-      authProvider: 'local',
-      id: 'user-1',
-      managedLibraryRelativeRoot: 'owned/alice',
-    }),
-    getImportCandidate: async () => createCandidate(),
-    loadSettingsFn: async () => ({
-      paths: {
-        ...createSettings().paths,
-        userMusicRoots: [{
-          relativeRoot: 'family/alice',
-          userId: 'user-1',
-        }],
-      },
-    }),
-  });
+test('createImportCandidatePreviewService puts the album in the shared folder even when the user has a personal folder', async () => {
+  for (const targetUser of [null, { id: 'user-1' }]) {
+    const service = createImportCandidatePreviewService({
+      getAppUserById: async () => ({ id: 'user-1', managedLibraryRelativeRoot: 'owned/alice' }),
+      getImportCandidate: async () => createCandidate({
+        normalizedPayload: { requestOwnership: { sourceRequestedForUserId: 'user-1', sourceType: 'media_request' } },
+      }),
+      loadSettingsFn: async () => ({
+        paths: { ...createSettings().paths, userMusicRoots: [{ relativeRoot: 'family/alice', userId: 'user-1' }] },
+      }),
+    });
 
-  const preview = await service.previewImportCandidate({
-    importCandidateId: 'candidate-1',
-    targetUser: { id: 'user-1' },
-  });
+    const preview = await service.previewImportCandidate({ importCandidateId: 'candidate-1', targetUser });
 
-  assert.equal(preview.library.rootFolderPolicy, 'per_user_subdirectory');
-  assert.deepEqual(preview.library.targetUser, {
-    authProvider: 'local',
-    configured: true,
-    configuredBy: 'app_user',
-    id: 'user-1',
-    relativeRoot: 'owned/alice',
-    userRootPath: '/data/music/users/owned/alice',
-  });
-  assert.equal(preview.library.userRootPath, '/data/music/users/owned/alice');
-  assert.deepEqual(preview.library.configuredUserRootPaths, [
-    '/data/music/users/owned/alice',
-    '/data/music/users/family/alice',
-  ]);
-  assert.equal(preview.library.previewFolderPath, '/data/music/users/owned/alice/Autechre/Amber');
-  assert.equal(preview.naming.filePreviews[0].libraryPath, '/data/music/users/owned/alice/Autechre/Amber/01 Foil.flac');
-  assert.equal(preview.library.reusePolicy.sameVolumeLinkMode, 'prefer_hardlink');
-  assert.equal(preview.library.reusePolicy.duplicateLosslessPolicy, 'reuse_existing_lossless_by_default');
-});
-
-test('createImportCandidatePreviewService prefers candidate-owned delegated request targets over the viewer context', async () => {
-  const service = createImportCandidatePreviewService({
-    getAppUserById: async ({ userId }) => ({
-      authProvider: 'local',
-      id: userId,
-      managedLibraryRelativeRoot: userId === 'user-request-target' ? 'owned/request-target' : 'owned/viewer',
-    }),
-    getImportCandidate: async () => createCandidate({
-      normalizedPayload: {
-        requestOwnership: {
-          sourceRequestedByUserId: 'admin-1',
-          sourceRequestedForUserId: 'user-request-target',
-          sourceType: 'media_request',
-        },
-      },
-    }),
-    loadSettingsFn: async () => createSettings(),
-  });
-
-  const preview = await service.previewImportCandidate({
-    importCandidateId: 'candidate-1',
-    targetUser: { id: 'viewer-user' },
-  });
-
-  assert.equal(preview.library.targetUser.id, 'user-request-target');
-  assert.equal(preview.library.previewFolderPath, '/data/music/users/owned/request-target/Autechre/Amber');
+    assert.equal(preview.library.previewFolderPath, '/data/music/Autechre/Amber');
+    assert.equal(preview.naming.filePreviews[0].libraryPath, '/data/music/Autechre/Amber/01 Foil.flac');
+    assert.equal(preview.library.rootFolderPolicy, 'single_root');
+    assert.equal(preview.library.userRootPath, '/data/music');
+    assert.equal(preview.library.reusePolicy.sameVolumeLinkMode, 'prefer_hardlink');
+    assert.equal(preview.library.reusePolicy.duplicateLosslessPolicy, 'allow_canonical_primary_copy');
+    assert.equal(preview.validation.warnings.some(({ code }) => code.startsWith('per_user_destination')), false);
+    assert.equal(Object.hasOwn(preview.library, 'targetUser'), false);
+    assert.equal(Object.hasOwn(preview.library, 'configuredUserRootPaths'), false);
+  }
 });
 
 test('createImportCandidatePreviewService prefers canonical release naming when a shared naming plan is available', async () => {
@@ -204,52 +158,6 @@ test('createImportCandidatePreviewService keeps the mirrored fallback warning wh
   assert.equal(preview.validation.warnings.some((warning) => warning.code === 'canonical_naming_track_count_mismatch'), true);
   assert.equal(preview.validation.warnings.some((warning) => warning.code === 'naming_preview_mirrors_candidate'), true);
   assert.equal(preview.naming.filePreviews[0].libraryPath, '/data/music/Autechre/Amber/01 Foil.flac');
-});
-
-test('createImportCandidatePreviewService warns when it falls back to the legacy settings-backed user destination mapping', async () => {
-  const service = createImportCandidatePreviewService({
-    getAppUserById: async () => ({
-      authProvider: 'local',
-      id: 'user-1',
-      managedLibraryRelativeRoot: null,
-    }),
-    getImportCandidate: async () => createCandidate(),
-    loadSettingsFn: async () => ({
-      paths: {
-        ...createSettings().paths,
-        userMusicRoots: [{
-          relativeRoot: 'family/alice',
-          userId: 'user-1',
-        }],
-      },
-    }),
-  });
-
-  const preview = await service.previewImportCandidate({
-    importCandidateId: 'candidate-1',
-    targetUser: { id: 'user-1' },
-  });
-
-  assert.equal(preview.library.targetUser.configuredBy, 'settings');
-  assert.equal(preview.validation.warnings.some((warning) => warning.code === 'per_user_destination_legacy_settings_fallback'), true);
-});
-
-test('createImportCandidatePreviewService uses the shared library without a warning when the user has no personal folder', async () => {
-  const service = createImportCandidatePreviewService({
-    getImportCandidate: async () => createCandidate(),
-    loadSettingsFn: async () => createSettings(),
-  });
-
-  const preview = await service.previewImportCandidate({
-    importCandidateId: 'candidate-1',
-    targetUser: { id: 'user-2' },
-  });
-
-  assert.equal(preview.library.rootFolderPolicy, 'single_root');
-  assert.equal(preview.library.previewFolderPath, '/data/music/Autechre/Amber');
-  assert.equal(preview.library.targetUser.configured, false);
-  assert.equal(preview.library.userRootPath, '/data/music');
-  assert.equal(preview.validation.warnings.some((warning) => warning.code.startsWith('per_user_destination')), false);
 });
 
 test('createImportCandidatePreviewService blocks archive payload files until guarded extraction is implemented', async () => {

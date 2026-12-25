@@ -76,7 +76,7 @@ suite('Wanted root authority through actual publication and database writers', (
       const holderPid = (await holder.query('SELECT pg_backend_pid() AS pid')).rows[0].pid;
       pending = withRollbackFixtureClient(pool, async client => {
         await lockLibraryRootAuthority({ queryable: client });
-        await assert.rejects(createOperatorTrackDeliveryPlanService().resolvePrivateOwnerRoot({ ownerId, queryable: client }),
+        await assert.rejects(createOperatorTrackDeliveryPlanService().resolveDeliveryRoot({ ownerId, queryable: client }),
           { code: 'operator_track_scope_verification_required' });
       }); void pending.catch(() => {});
       await withFixturePostgresObserver({ connectionConfig: input.databaseConfig, signal: scope.signal },
@@ -87,13 +87,13 @@ suite('Wanted root authority through actual publication and database writers', (
     await setRoot(pool, null);
     await withRollbackFixtureClient(pool, async client => {
       await lockLibraryRootAuthority({ queryable: client });
-      await assert.rejects(createOperatorTrackDeliveryPlanService().resolvePrivateOwnerRoot({ ownerId, queryable: client }),
+      await assert.rejects(createOperatorTrackDeliveryPlanService().resolveDeliveryRoot({ ownerId, queryable: client }),
         { code: 'operator_track_scope_verification_required' });
     });
     await pool.query("DELETE FROM app_settings WHERE namespace='paths' AND setting_key='music'");
     await withRollbackFixtureClient(pool, async client => {
       await lockLibraryRootAuthority({ queryable: client });
-      assert.equal(typeof await createOperatorTrackDeliveryPlanService().resolvePrivateOwnerRoot({ ownerId, queryable: client }), 'string');
+      assert.equal(typeof await createOperatorTrackDeliveryPlanService().resolveDeliveryRoot({ ownerId, queryable: client }), 'string');
     });
   }));
 
@@ -102,7 +102,6 @@ suite('Wanted root authority through actual publication and database writers', (
   }, async t => scenario(t, async (input, scope) => {
     const c = await seedWantedRootProfile(input.workspaceDir, { mediaProfile: 'sine', durationSeconds: 2, receiptCandidates: 8 });
     const pool = c.pool; const ownerId = (await pool.query('SELECT app_user_id FROM operator_track_receipts ORDER BY app_user_id LIMIT 1')).rows[0].app_user_id;
-    const oldRelative = (await pool.query('SELECT managed_library_relative_root FROM app_users WHERE id=$1', [ownerId])).rows[0].managed_library_relative_root;
     const oldRoot = (await pool.query(settingSql)).rows[0].setting_value; const extraId = randomUUID();
     await pool.query("INSERT INTO app_users(id,username,password_hash,role) VALUES($1,'authority-extra','controlled','user')", [extraId]);
     const maintenance = createMaintenanceLockService({ getPoolFn: () => pool });
@@ -111,8 +110,7 @@ suite('Wanted root authority through actual publication and database writers', (
     const cases = [
       { write: () => pool.query('UPDATE app_users SET is_disabled=TRUE WHERE id=$1', [ownerId]), unavailable: true,
         reset: () => pool.query('UPDATE app_users SET is_disabled=FALSE WHERE id=$1', [ownerId]) },
-      { write: () => pool.query("UPDATE app_users SET managed_library_relative_root='changed-authority-root' WHERE id=$1", [ownerId]), unavailable: true,
-        reset: () => pool.query('UPDATE app_users SET managed_library_relative_root=$2 WHERE id=$1', [ownerId, oldRelative]) },
+      { write: () => setRoot(pool, '/moved-library'), unavailable: true, reset: () => setRoot(pool, oldRoot) },
       { write: () => setRoot(pool, null), unavailable: true, reset: () => setRoot(pool, oldRoot) },
       { write: () => pool.query("DELETE FROM app_settings WHERE namespace='paths' AND setting_key='music'"),
         unavailable: true, reset: () => setRoot(pool, oldRoot) },

@@ -51,7 +51,7 @@ suite('Bounded current roots inside actual Wanted publication', () => {
             captured = authority;
             await client.query('COMMIT'); await client.query('BEGIN');
             const expectedTransactionId = wantedRootReadTransaction(authority, client);
-            for (const id of [ownerId, randomUUID()]) await assert.rejects(createOperatorTrackDeliveryPlanService().resolvePrivateOwnerRoot({
+            for (const id of [ownerId, randomUUID()]) await assert.rejects(createOperatorTrackDeliveryPlanService().resolveDeliveryRoot({
               ownerId: id, queryable: client, expectedTransactionId }), { code: 'library_wanted_projection_stale' });
           });
           const records = []; const observer = createWantedVerificationObserver({ enabled: true, onRecord: record => records.push(record) });
@@ -62,7 +62,7 @@ suite('Bounded current roots inside actual Wanted publication', () => {
           events: (await c.pool.query('SELECT * FROM media_request_events ORDER BY id')).rows });
         const baseline = await snapshot(); const originals = new Map(c.preview.files.map(file => [file.libraryTarget.path, null]));
         for (const path of originals.keys()) originals.set(path, await readFile(path));
-        for (const change of ['disabled', 'null', 'relative', 'bytes']) {
+        for (const change of ['disabled', 'null', 'moved', 'bytes']) {
           let queryable; let hashes = 0;
           const probe = createLibraryWantedReleaseReader({ groupReceiptVerification: true, allowBoundedRootReads: true,
             fingerprintTrackFile: async (path, options) => {
@@ -71,7 +71,7 @@ suite('Bounded current roots inside actual Wanted publication', () => {
               if (++hashes === 1) {
                 if (change === 'disabled') await queryable.query('UPDATE app_users SET is_disabled=TRUE');
                 if (change === 'null') await queryable.query("UPDATE app_settings SET setting_value='null'::jsonb WHERE namespace='paths' AND setting_key='music'");
-                if (change === 'relative') await queryable.query("UPDATE app_users SET managed_library_relative_root=managed_library_relative_root||'-changed' WHERE managed_library_relative_root IS NOT NULL");
+                if (change === 'moved') await queryable.query("UPDATE app_settings SET setting_value='\"/moved-library\"'::jsonb WHERE namespace='paths' AND setting_key='music'");
                 if (change === 'bytes') {
                   const marker = captureOperatorTrackFileStat(await stat(path)); const bytes = Buffer.from(await readFile(path)); bytes[bytes.length - 1] ^= 1;
                   await writeFile(path, bytes, { flag: 'r+' }); await utimes(path, 1_700_000_000, 1_700_000_000);

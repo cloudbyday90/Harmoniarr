@@ -7,8 +7,8 @@
 import assert from 'node:assert/strict';
 import { before, after, suite, test } from 'node:test';
 import { randomUUID } from 'node:crypto';
-import { mkdir, stat, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readdir, stat, readFile, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { createLibraryAddMediaFixture, libraryAddRuntimePath } from '../../testing/integration/library-add-media-fixtures.js';
 import { seedImportCandidateFixture } from '../../testing/integration/import-candidate-fixtures.js';
 import { createImportCandidateService } from '../../src/server/import-candidates/import-candidate-service.js';
@@ -310,9 +310,11 @@ suite('Current catalog and operator track requirements', () => {
       const apply = createImportCandidateApplyOperationService({ mediaInspectionService: inspection });
       const wrongRoot = structuredClone(preview); wrongRoot.files[0].libraryTarget.path = wrongRoot.files[1].libraryTarget.path;
       await assert.rejects(apply.applyImportCandidatePreview({ importCandidateId: candidate.id, applyPreview: wrongRoot }), { code: 'operator_track_scope_verification_required' });
-      await pool.query("UPDATE app_users SET managed_library_relative_root='changed-union-root' WHERE id=$1", [fixture.other.id]);
+      const musicRoot = (await pool.query("SELECT setting_value FROM app_settings WHERE namespace='paths' AND setting_key='music'")).rows[0].setting_value;
+      const setMusicRoot = value => pool.query("UPDATE app_settings SET setting_value=$1::jsonb WHERE namespace='paths' AND setting_key='music'", [JSON.stringify(value)]);
+      await setMusicRoot('/moved-library');
       await assert.rejects(apply.applyImportCandidatePreview({ importCandidateId: candidate.id, applyPreview: preview }), { code: 'operator_track_scope_verification_required' });
-      await pool.query("UPDATE app_users SET managed_library_relative_root='union-owner-2' WHERE id=$1", [fixture.other.id]);
+      await setMusicRoot(musicRoot);
       const revokeBeforeMutation = createImportCandidateApplyOperationService({ mediaInspectionService: inspection,
         onMutationIntent: async () => pool.query('UPDATE app_users SET is_disabled=true WHERE id=$1', [fixture.other.id]) });
       const refusedMutation = await revokeBeforeMutation.applyImportCandidatePreview({ importCandidateId: candidate.id, applyPreview: preview });
@@ -327,9 +329,9 @@ suite('Current catalog and operator track requirements', () => {
       for (const file of result.fileOperations) {
         assert.equal(file.delivery.ownerId, quality.operatorTrackParticipants.find(owner => owner.scope.tracks[0].metadataTrackId === file.verifiedTrack.metadataTrackId).ownerId);
         assert.equal((await stat(file.sourcePath)).isFile(), true, 'Shared download input must remain available');
-        const sibling = result.fileOperations.find(entry => entry.fileId !== file.fileId);
-        await assert.rejects(stat(join(file.delivery.libraryRoot, 'union', sibling.filename)), { code: 'ENOENT' });
-        await assert.rejects(stat(join(file.delivery.libraryRoot, 'union', '03 Unrequested third.flac')), { code: 'ENOENT' });
+        assert.equal(file.delivery.libraryRoot, musicRoot.replaceAll('\\', '/'), 'Saved personal folders are ignored');
+        assert.equal((await stat(file.libraryPath)).isFile(), true);
+        assert.deepEqual((await readdir(dirname(file.libraryPath))).sort(), result.fileOperations.map(entry => basename(entry.libraryPath)).sort());
       }
       const failure = new Error('Controlled shared receipt event failure');
       const rejectedEvent = createImportCandidateService({ pool, insertImportCandidateEventFn: async () => { throw failure; } });

@@ -8,7 +8,7 @@ import { performance } from 'node:perf_hooks';
 
 const fields = Object.freeze(['rss', 'heapUsed', 'external', 'arrayBuffers']);
 const windows = Object.freeze(['rootQuery', 'projection', 'fingerprint', 'digest']);
-const rootStatement = `SELECT owner.id,owner.is_disabled,owner.managed_library_relative_root,
+const rootStatement = `SELECT owner.id,owner.is_disabled,
   root_transaction.transaction_id,
   root_setting.setting_key IS NOT NULL AS has_music_root_setting,root_setting.setting_value AS music_root
   FROM (SELECT pg_catalog.pg_current_xact_id_if_assigned()::text AS transaction_id) root_transaction

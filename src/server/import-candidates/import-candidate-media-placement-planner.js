@@ -17,91 +17,26 @@
  */
 
 import { posix as path } from 'node:path';
-import {
-  buildUserMusicRootPath,
-  normalizeManagedLibraryRelativeRoot,
-  normalizeUserMusicRoots,
-  resolveUserMusicRoot,
-} from '../paths/user-music-root-service.js';
 
 function normalizePathSegment(value) {
   return typeof value === 'string' ? value.trim().replaceAll('\\', '/').replaceAll('//', '/') : '';
 }
 
-function buildReusePolicy({ configuredPerUserRoot }) {
-  return {
-    alternateFormatPolicy: 'explicit_lossy_derivative_only',
-    crossVolumeFallback: 'operator_visible_copy_required',
-    duplicateLosslessPolicy: configuredPerUserRoot ? 'reuse_existing_lossless_by_default' : 'allow_canonical_primary_copy',
-    sameVolumeLinkMode: 'prefer_hardlink',
-  };
-}
-
-function collectConfiguredUserRootPaths({ appUsers = [], musicRoot, userMusicRoots = [] }) {
-  const configuredRoots = [];
-
-  for (const appUser of appUsers) {
-    if (!appUser?.managedLibraryRelativeRoot) {
-      continue;
-    }
-
-    const normalizedRelativeRoot = normalizeManagedLibraryRelativeRoot(appUser.managedLibraryRelativeRoot, {
-      fieldName: 'appUser.managedLibraryRelativeRoot',
-    });
-    configuredRoots.push(buildUserMusicRootPath({
-      musicRoot,
-      relativeRoot: normalizedRelativeRoot,
-    }));
-  }
-
-  const normalizedUserMusicRoots = normalizeUserMusicRoots(userMusicRoots, { fieldName: 'paths.userMusicRoots' });
-  for (const rootEntry of normalizedUserMusicRoots) {
-    configuredRoots.push(buildUserMusicRootPath({
-      musicRoot,
-      relativeRoot: rootEntry.relativeRoot,
-    }));
-  }
-
-  return [...new Set(configuredRoots)];
-}
-
+/** Every album goes to the one shared music folder, whoever asked for it. */
 export function createImportCandidateMediaPlacementPlanner() {
-  function planCandidateLibraryPlacement({
-    appUsers = [],
-    musicRoot,
-    relativeFolderPath,
-    targetUser = null,
-    userMusicRoots = [],
-  }) {
-    const normalizedRelativeFolderPath = normalizePathSegment(relativeFolderPath);
-    const relativeSegments = normalizedRelativeFolderPath.split('/').filter(Boolean);
-    const resolvedUserMusicRoot = resolveUserMusicRoot({
-      appUsers,
-      musicRoot,
-      targetUser,
-      userMusicRoots,
-    });
-    const configuredPerUserRoot = Boolean(resolvedUserMusicRoot?.configured);
-    const libraryBaseSegments = configuredPerUserRoot
-      ? [resolvedUserMusicRoot.userRootPath]
-      : [musicRoot];
-    const previewFolderPath = path.join(...[
-      ...libraryBaseSegments,
-      ...(relativeSegments.length ? relativeSegments : ['unmapped-candidate']),
-    ]);
-    const configuredUserRootPaths = collectConfiguredUserRootPaths({
-      appUsers,
-      musicRoot,
-      userMusicRoots,
-    });
+  function planCandidateLibraryPlacement({ musicRoot, relativeFolderPath }) {
+    const relativeSegments = normalizePathSegment(relativeFolderPath).split('/').filter(Boolean);
 
     return {
-      configuredUserRootPaths,
-      previewFolderPath,
-      reusePolicy: buildReusePolicy({ configuredPerUserRoot }),
-      rootFolderPolicy: configuredPerUserRoot ? 'per_user_subdirectory' : 'single_root',
-      targetUser: resolvedUserMusicRoot,
-      userRootPath: configuredPerUserRoot ? resolvedUserMusicRoot.userRootPath : musicRoot,
+      previewFolderPath: path.join(musicRoot, ...(relativeSegments.length ? relativeSegments : ['unmapped-candidate'])),
+      reusePolicy: {
+        alternateFormatPolicy: 'explicit_lossy_derivative_only',
+        crossVolumeFallback: 'operator_visible_copy_required',
+        duplicateLosslessPolicy: 'allow_canonical_primary_copy',
+        sameVolumeLinkMode: 'prefer_hardlink',
+      },
+      rootFolderPolicy: 'single_root',
+      userRootPath: musicRoot,
     };
   }
 

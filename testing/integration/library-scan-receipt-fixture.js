@@ -39,7 +39,7 @@ export async function seedScanReceiptFixture(c) {
   assert.equal(selected.length, 2, 'Both private receipt rows must be in root scope');
   for (const row of selected) {
     assert.ok(captureScanReceipt(row, c.rootPath), 'Private receipt shape must be eligible');
-    await createOperatorTrackDeliveryPlanService({ getPoolFn: c.getPoolFn }).resolvePrivateOwnerRoot({ ownerId: row.app_user_id, queryable: c.pool });
+    await createOperatorTrackDeliveryPlanService({ getPoolFn: c.getPoolFn }).resolveDeliveryRoot({ ownerId: row.app_user_id, queryable: c.pool });
   }
   const owner = createLibraryScanCatalogueService({ receiptService: service, withTransaction: c.withTransaction,
     recordLibraryFiles: c.catalog.recordLibraryFiles,

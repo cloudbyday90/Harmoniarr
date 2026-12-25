@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { after, before, suite, test } from 'node:test';
 import { copyFile, mkdir, readFile, stat } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname } from 'node:path';
 import { createApp } from '../../src/server/app.js';
 import { createImportCandidateModule } from '../../src/server/import-candidates/import-candidate-module.js';
 import { createMediaInspectionService } from '../../src/server/media/media-inspection-service.js';
@@ -241,7 +241,7 @@ suite('Automatic Music Queue library addition with PostgreSQL and test-owned mea
           const explicit = await client.requestJson(`/api/v1/missing-music/decisions/${fixture.wantedId}/add-to-library`, { method: 'POST', json: {} });
           assert.equal(explicit.response.status, 200); assert.equal(explicit.payload.action.outcome, 'deferred');
           changedPlan = await module.importCandidateApplyPreviewService.previewImportCandidateApply({ importCandidateId: fixture.candidateId });
-          assert.notEqual(changedPlan.files[0].libraryTarget.path, preview.files[0].libraryTarget.path);
+          assert.equal(changedPlan.files[0].libraryTarget.path, preview.files[0].libraryTarget.path);
         }
         let inspections = 0;
         if (variant === 'preview') inspectionHook = async () => { inspections += 1;
@@ -250,7 +250,6 @@ suite('Automatic Music Queue library addition with PostgreSQL and test-owned mea
         assert.equal(run.appliedCount, 0, JSON.stringify({ variant, run })); assert.ok((run.applyFailedCount ?? 0) + (run.qualityBlockedCount ?? 0) > 0);
         if (variant === 'preview') assert.equal(inspections, 2);
         await assert.rejects(stat(preview.files[0].libraryTarget.path), { code: 'ENOENT' }); assert.ok((await stat(fixture.sourcePath)).isFile());
-        if (changedPlan) await assert.rejects(stat(changedPlan.files[0].libraryTarget.path), { code: 'ENOENT' });
         await pool.query("UPDATE import_candidates SET status='failed' WHERE id=$1", [fixture.candidateId]);
       }
     }, { scenarioName: 'automatic_library_add_worker_provenance' });
@@ -330,15 +329,15 @@ suite('Automatic Music Queue library addition with PostgreSQL and test-owned mea
       await pool.query("UPDATE library_discovery_request_wanted_release_links SET evidence=evidence-'musicQueueQualityOverride' WHERE wanted_release_id=$1", [consentFixture.wantedId]);
       const revoked = await evaluateConsent(); assert.equal(revoked.rebuilt.qualityOverride, null); assert.equal(revoked.result.eligible, false);
       assert.equal(revoked.result.blockers[0].code, 'safe_auto_quality_below_minimum');
-      for (const variant of ['collision', 'staging', 'reuse']) {
+      for (const variant of ['collision', 'staging', 'occupied']) {
         const owner = await createLibraryAddFixtureUser(client, pool, `auto-alternate-${variant}`); const fixture = await seed(pool, owner, workspaceDir);
-        if (variant === 'reuse') {
+        if (variant === 'occupied') {
           await pool.query("UPDATE app_users SET managed_library_relative_root='automatic-owned-reuse' WHERE id=$1", [owner.id]);
           await pool.query("UPDATE import_candidates SET normalized_payload=jsonb_set(normalized_payload,'{requestOwnership}',$2::jsonb) WHERE id=$1", [fixture.candidateId, JSON.stringify({ sourceRequestedForUserId: owner.id })]);
         }
         const preview = await module.importCandidateApplyPreviewService.previewImportCandidateApply({ importCandidateId: fixture.candidateId });
-        const alternate = variant === 'collision' ? preview.files[0].libraryTarget.path : variant === 'staging' ? preview.files[0].stagingTarget.path
-          : join(fixture.paths.music, relative(preview.preview.library.targetUser.userRootPath, preview.files[0].libraryTarget.path));
+        // The shared destination fills up only after the add was accepted.
+        const alternate = variant === 'staging' ? preview.files[0].stagingTarget.path : preview.files[0].libraryTarget.path;
         if (variant === 'collision') {
           await mkdir(dirname(alternate), { recursive: true }); await copyFile(low.sourcePath, alternate);
           assert.equal((await start(fixture)).started, false);
@@ -346,10 +345,12 @@ suite('Automatic Music Queue library addition with PostgreSQL and test-owned mea
           const accepted = await start(fixture); assert.equal(accepted.started, true);
           await mkdir(dirname(alternate), { recursive: true }); await copyFile(low.sourcePath, alternate);
           assert.notDeepEqual(await readFile(alternate), await readFile(fixture.sourcePath));
-          const run = await runWorker(pool, accepted.runId); assert.equal(run.appliedCount, 0); assert.equal(run.applyFailedCount, 1);
-          await assert.rejects(stat(preview.files[0].libraryTarget.path), { code: 'ENOENT' });
+          const run = await runWorker(pool, accepted.runId); assert.equal(run.appliedCount, 0);
+          // An occupied destination stops the add before any file is touched.
+          assert.equal(run.applyFailedCount, variant === 'occupied' ? 0 : 1);
+          if (variant === 'staging') await assert.rejects(stat(preview.files[0].libraryTarget.path), { code: 'ENOENT' });
         }
-        assert.ok((await stat(fixture.sourcePath)).isFile()); assert.ok((await stat(alternate)).isFile());
+        assert.ok((await stat(fixture.sourcePath)).isFile()); assert.deepEqual(await readFile(alternate), await readFile(low.sourcePath));
       }
     }, { scenarioName: 'automatic_library_add_actual_unsafe_inputs' });
   });

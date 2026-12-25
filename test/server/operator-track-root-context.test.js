@@ -14,18 +14,18 @@ test('default composition uses one fresh joined query on the owning client for e
   let reads = 0; let disabled = false;
   const queryable = { query: async (sql, values) => {
     reads++; assert.equal(sql.includes('LEFT JOIN app_settings'), true); assert.deepEqual(values, ['owner']);
-    return { rows: [{ id: 'owner', is_disabled: disabled, managed_library_relative_root: 'private',
+    return { rows: [{ id: 'owner', is_disabled: disabled,
       has_music_root_setting: true, music_root: '/music' }] };
   } };
-  const service = createOperatorTrackDeliveryPlanService({ getPoolFn: () => assert.fail('Borrowed client owns this read'), realpathFn: async path => path });
-  assert.equal(await service.resolvePrivateOwnerRoot({ ownerId: 'owner', queryable }), '/music/users/private');
+  const service = createOperatorTrackDeliveryPlanService({ getPoolFn: () => assert.fail('Borrowed client owns this read') });
+  assert.equal(await service.resolveDeliveryRoot({ ownerId: 'owner', queryable }), '/music');
   disabled = true;
-  await assert.rejects(service.resolvePrivateOwnerRoot({ ownerId: 'owner', queryable }), { code: 'operator_track_scope_verification_required' });
+  await assert.rejects(service.resolveDeliveryRoot({ ownerId: 'owner', queryable }), { code: 'operator_track_scope_verification_required' });
   assert.equal(reads, 2);
 });
 
 test('joined context uses the borrowed client, binds the exact owner and preserves missing versus null settings', async () => {
-  const owner = { id: 'owner', is_disabled: false, managed_library_relative_root: 'private' };
+  const owner = { id: 'owner', is_disabled: false };
   let row; let calls = 0;
   const queryable = { query: async (sql, values) => {
     calls++; assert.deepEqual(values, ['owner']); assert.ok(sql.includes('LEFT JOIN app_settings'));
@@ -39,43 +39,39 @@ test('joined context uses the borrowed client, binds the exact owner and preserv
   row = null; assert.equal(await store.readOwnerRootContext({ ownerId: 'owner', queryable }), null); assert.equal(calls, 4);
 });
 
-test('fresh joined roots retain default, explicit-null, disabled-owner and canonical-root refusal behavior', async () => {
-  const owner = { id: 'owner', is_disabled: false, managed_library_relative_root: 'private' };
+test('fresh joined roots retain default, explicit-null, and disabled-owner refusal behavior', async () => {
+  const owner = { id: 'owner', is_disabled: false };
   let context = { owner, hasMusicRootSetting: true, musicRoot: '/music' }; const queryable = {}; let reads = 0;
   const service = createOperatorTrackDeliveryPlanService({ useCombinedRootRead: true,
     store: { readOwnerRootContext: async input => { reads++; assert.deepEqual(input, { ownerId: 'owner', queryable }); return context; },
-      readDeliveryOwner: () => assert.fail('Joined path selected') }, realpathFn: async path => path });
-  const resolve = () => service.resolvePrivateOwnerRoot({ ownerId: 'owner', queryable });
-  assert.equal(await resolve(), '/music/users/private');
-  context = { ...context, musicRoot: '/changed' }; assert.equal(await resolve(), '/changed/users/private');
+      readDeliveryOwner: () => assert.fail('Joined path selected') } });
+  const resolve = () => service.resolveDeliveryRoot({ ownerId: 'owner', queryable });
+  assert.equal(await resolve(), '/music');
+  context = { ...context, musicRoot: '/changed' }; assert.equal(await resolve(), '/changed');
   context = { ...context, musicRoot: null };
   await assert.rejects(resolve(), { code: 'operator_track_scope_verification_required' });
   context = { ...context, hasMusicRootSetting: false };
-  assert.equal(await resolve(), getDefaultSettings().paths.music.replace(/\/+$/u, '') + '/users/private');
+  assert.equal(await resolve(), getDefaultSettings().paths.music.replace(/\/+$/u, ''));
   context = { ...context, owner: { ...owner, is_disabled: true } };
   await assert.rejects(resolve(), { code: 'operator_track_scope_verification_required' });
   context = null; await assert.rejects(resolve(), { code: 'operator_track_scope_verification_required' });
   assert.equal(reads, 6);
-  const redirected = createOperatorTrackDeliveryPlanService({ useCombinedRootRead: true,
-    store: { readOwnerRootContext: async () => ({ owner, hasMusicRootSetting: true, musicRoot: '/music' }) },
-    realpathFn: async path => path.endsWith('/private') ? '/other/private' : path });
-  await assert.rejects(redirected.resolvePrivateOwnerRoot({ ownerId: 'owner' }), { code: 'operator_track_scope_verification_required' });
 });
 
 test('explicit settings and custom loaders preserve their injection contract and original Error/null', async () => {
-  const owner = { is_disabled: false, managed_library_relative_root: 'private' }; const queryable = {};
+  const owner = { is_disabled: false }; const queryable = {};
   let loads = 0; const store = { readDeliveryOwner: async input => { assert.equal(input.queryable, queryable); return owner; },
     readOwnerRootContext: () => assert.fail('Custom settings source must remain authoritative') };
-  const service = createOperatorTrackDeliveryPlanService({ useCombinedRootRead: true, store, realpathFn: async path => path,
+  const service = createOperatorTrackDeliveryPlanService({ useCombinedRootRead: true, store,
     loadSettingsFn: async client => { loads++; assert.equal(client, queryable); return { paths: { music: '/custom' } }; } });
-  assert.equal(await service.resolvePrivateOwnerRoot({ ownerId: 'owner', queryable }), '/custom/users/private');
-  assert.equal(await service.resolvePrivateOwnerRoot({ ownerId: 'owner', queryable, settings: { paths: { music: '/explicit' } } }), '/explicit/users/private');
+  assert.equal(await service.resolveDeliveryRoot({ ownerId: 'owner', queryable }), '/custom');
+  assert.equal(await service.resolveDeliveryRoot({ ownerId: 'owner', queryable, settings: { paths: { music: '/explicit' } } }), '/explicit');
   assert.equal(loads, 1);
   for (const error of [new Error('Original database failure'), null]) {
     const failing = createOperatorTrackDeliveryPlanService({ useCombinedRootRead: true,
       store: { readOwnerRootContext: async () => { throw error; } } });
     let caught = false;
-    try { await failing.resolvePrivateOwnerRoot({ ownerId: 'owner', queryable }); }
+    try { await failing.resolveDeliveryRoot({ ownerId: 'owner', queryable }); }
     catch (actual) { caught = true; assert.equal(actual, error); }
     assert.equal(caught, true);
   }

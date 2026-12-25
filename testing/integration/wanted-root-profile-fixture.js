@@ -41,7 +41,7 @@ export async function profileWantedProjection(client, { useCombinedRootRead, sig
     finally { queryMs += performance.now() - start; active = false; }
   } };
   const reader = createLibraryWantedReleaseReader({
-    resolvePrivateTrackRoot: createOperatorTrackDeliveryPlanService({ useCombinedRootRead }).resolvePrivateOwnerRoot,
+    resolvePrivateTrackRoot: createOperatorTrackDeliveryPlanService({ useCombinedRootRead }).resolveDeliveryRoot,
     fingerprintTrackFile: async (...args) => {
       signal?.throwIfAborted(); const result = await fingerprintOperatorTrackFile(...args); signal?.throwIfAborted(); return result;
     } });

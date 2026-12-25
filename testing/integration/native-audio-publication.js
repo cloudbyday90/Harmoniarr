@@ -42,6 +42,6 @@ export async function qualifyNativeAudioPublication({ module, library, pool, fix
   await assert.rejects(stat(preview.files[0].libraryTarget.path), { code: 'ENOENT' });
   const catalogued = (await pool.query('SELECT canonical_path FROM library_files')).rows;
   assert.equal(catalogued.length, 1, 'Only the valid control may be catalogued');
-  assert.equal(catalogued.some(row => libraryAddRuntimePath(row.canonical_path).includes('/users/native-audio-corrupt/')), false);
+  assert.equal(catalogued.some(row => libraryAddRuntimePath(row.canonical_path) === libraryAddRuntimePath(preview.files[0].libraryTarget.path)), false);
   return { kind: 'corrupt', transportCompleted: true, applied: false, inspectionCode: 'media_inspection_probe_failed', sourceRetained: true, canonicalFileAbsent: true, catalogueAbsent: true };
 }

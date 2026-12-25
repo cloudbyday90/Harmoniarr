@@ -80,20 +80,9 @@ function buildFilePreview({
   };
 }
 
-function resolveCandidateOwnedTargetUser(candidate) {
-  const requestedForUserId = candidate?.normalizedPayload?.requestOwnership?.sourceRequestedForUserId;
-  if (typeof requestedForUserId !== 'string') {
-    return null;
-  }
-
-  const normalizedUserId = requestedForUserId.trim();
-  return normalizedUserId ? { id: normalizedUserId } : null;
-}
-
 export function createImportCandidatePreviewService({
   canonicalImportNamingService = createImportCandidateCanonicalNamingService(),
   getImportCandidate,
-  getAppUserById = null,
   trackScopeVerifier = createOperatorTrackScopeVerificationService(),
   trackDeliveryPlanService = createOperatorTrackDeliveryPlanService(),
   libraryNamingService = createLibraryNamingService(),
@@ -109,7 +98,7 @@ export function createImportCandidatePreviewService({
     throw new Error('createImportCandidatePreviewService requires mediaPlacementPlanner.planCandidateLibraryPlacement');
   }
 
-  async function previewImportCandidate({ importCandidateId, targetUser = null }) {
+  async function previewImportCandidate({ importCandidateId }) {
     let candidate = await getImportCandidate({ importCandidateId });
     if (!candidate) {
       throw createApiError(404, 'import_candidate_not_found', 'Import candidate not found');
@@ -122,17 +111,12 @@ export function createImportCandidatePreviewService({
     const downloadMappings = settings.paths?.downloadMappings ?? [];
     const stagingRoot = settings.paths?.staging;
     const musicRoot = settings.paths?.music;
-    const userMusicRoots = settings.paths?.userMusicRoots ?? [];
     const resolvedFolderPath = resolveCandidateFolderPath(candidate);
-    const effectiveTargetUser = resolveCandidateOwnedTargetUser(candidate) ?? targetUser;
     const sourceResolution = resolveDownloadCandidateFolder({
       candidateFolderPath: resolvedFolderPath,
       downloadMappings,
       downloadsRoot,
     });
-    const appUser = effectiveTargetUser && typeof getAppUserById === 'function'
-      ? await getAppUserById({ userId: effectiveTargetUser.id })
-      : null;
     const canonicalNamingPlan = typeof canonicalImportNamingService?.resolveCanonicalImportNaming === 'function'
       ? await canonicalImportNamingService.resolveCanonicalImportNaming({ candidate })
       : null;
@@ -156,19 +140,7 @@ export function createImportCandidatePreviewService({
         'Naming preview mirrors the candidate-relative folder and filename structure when no canonical release naming plan is available.',
       ));
     }
-    const libraryPlacement = mediaPlacementPlanner.planCandidateLibraryPlacement({
-      appUsers: appUser ? [appUser] : [],
-      musicRoot,
-      relativeFolderPath,
-      targetUser: effectiveTargetUser,
-      userMusicRoots,
-    });
-    if (libraryPlacement.targetUser?.configuredBy === 'settings') {
-      warnings.push(buildPathWarning(
-        'per_user_destination_legacy_settings_fallback',
-        'The active app user is still using the legacy settings-backed destination mapping. Move this root onto the user record to keep provisioning, permissions, and future Plex onboarding in one boundary.',
-      ));
-    }
+    const libraryPlacement = mediaPlacementPlanner.planCandidateLibraryPlacement({ musicRoot, relativeFolderPath });
     let filePreviews = candidate.files.map((file) => {
       const safetyAssessment = mediaStagingSafetyService.assessCandidateFile({
         candidateId: candidate.id,
@@ -227,12 +199,10 @@ export function createImportCandidatePreviewService({
         previewFolderPath: path.join(stagingRoot, 'import-candidates', candidate.id, relativeFolderPath),
       },
       library: {
-        configuredUserRootPaths: libraryPlacement.configuredUserRootPaths,
         root: musicRoot,
         rootFolderPolicy: libraryPlacement.rootFolderPolicy,
         previewFolderPath: libraryPlacement.previewFolderPath,
         reusePolicy: libraryPlacement.reusePolicy,
-        targetUser: libraryPlacement.targetUser,
         userRootPath: libraryPlacement.userRootPath,
       },
       naming: {

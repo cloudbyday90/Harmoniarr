@@ -12,7 +12,7 @@ import { captureScanReceipt, sameScanReceiptPath, scanReceiptPathKey, withinScan
 import { createLibraryScanReceiptFileService, staleScanReceipt } from './library-scan-receipt-file-service.js';
 
 export function createLibraryScanReceiptService({ getPoolFn = getPool, store = createLibraryScanReceiptStore(),
-  resolvePrivateRoot = createOperatorTrackDeliveryPlanService({ getPoolFn }).resolvePrivateOwnerRoot,
+  resolvePrivateRoot = createOperatorTrackDeliveryPlanService({ getPoolFn }).resolveDeliveryRoot,
   fileService = createLibraryScanReceiptFileService() } = {}) {
   const snapshots = new WeakMap();
   async function capture({ prepared, queryable }) {

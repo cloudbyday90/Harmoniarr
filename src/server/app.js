@@ -392,7 +392,6 @@ export function createApp({
   });
   const plexDirectSignInService = buildPlexDirectSignInService({ plexHttpClient });
   const importCandidateModule = buildImportCandidateModule({
-    getAppUserById: appUserModule.appUserService.getAppUserById,
     getMediaToolingStatus: mediaToolingStatusService.getStatus,
     listIgnoredUsernamesFn: activityModule.sourceUserIgnoreService.listIgnoredUsernamesForFilter,
     listSourceUserReputationIndexFn: activityModule.sourceUserTrustEvidenceService.listSourceUserReputationIndex,

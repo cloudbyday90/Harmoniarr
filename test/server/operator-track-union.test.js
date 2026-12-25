@@ -62,19 +62,25 @@ test('current owned requests resolve stable recipient identities and do not admi
     { id: 'request-2', requested_for_user_id: 'owner-2', evidence: { operatorArtistReconciliation: { operatorTrackScope: scope(2) } } }];
   await assert.rejects(service.resolveParticipants(input), refused);
 });
-test('each file goes only to its current recipient root; path traversal and changed/overlapping roots refuse', async () => {
-  let roots = { 'owner-1': 'first', 'owner-2': 'second' };
+test('each recipient track lands in the shared folder; traversal, name clashes, a changed folder and a disabled recipient refuse', async () => {
+  let music = '/music'; let disabled = null;
   const service = createOperatorTrackDeliveryPlanService({ store: { readDeliveryOwner: async ({ ownerId }) => ({
-    id: ownerId, managed_library_relative_root: roots[ownerId], is_disabled: false }) }, loadSettingsFn: async () => ({ paths: { music: '/music' } }) });
+    id: ownerId, is_disabled: ownerId === disabled }) }, loadSettingsFn: async () => ({ paths: { music } }) });
   const previews = await service.planFilePreviews({ selection, relativeFolderPath: 'Artist/Album',
     filePreviews: files.slice(0, 2).map(file => ({ fileId: file.id, filename: file.filename })) });
-  assert.deepEqual(previews.map(file => file.libraryPath), ['/music/users/first/Artist/Album/01 Track 1.flac', '/music/users/second/Artist/Album/02 Track 2.flac']);
+  assert.deepEqual(previews.map(file => file.libraryPath), ['/music/Artist/Album/01 Track 1.flac', '/music/Artist/Album/02 Track 2.flac']);
   await service.assertPreviewCurrent({ selection, files: previews });
-  const malicious = structuredClone(previews); malicious[0].libraryPath = '/music/users/first/../second/01 Track 1.flac';
+  const malicious = structuredClone(previews); malicious[0].libraryPath = '/music/Artist/../../other/01 Track 1.flac';
   await assert.rejects(service.assertPreviewCurrent({ selection, files: malicious }), refused);
-  roots['owner-2'] = 'changed';
+  const clashing = structuredClone(previews); clashing[1].libraryPath = clashing[0].libraryPath.toUpperCase().replace('/MUSIC/', '/music/');
+  await assert.rejects(service.assertPreviewCurrent({ selection, files: clashing }), refused);
+  await assert.rejects(service.planFilePreviews({ selection, relativeFolderPath: 'Artist/Album',
+    filePreviews: files.slice(0, 2).map((file, index) => ({ fileId: file.id, filename: index ? 'TRACK.flac' : 'track.flac' })) }), refused);
+  await assert.rejects(service.assertRecipientsCurrent({ selection: { participants: owners.slice(0, 1) } }), refused);
+  await assert.rejects(service.assertRecipientsCurrent({ selection: { participants: [owners[0], owners[0]] } }), refused);
+  music = '/changed';
   await assert.rejects(service.assertPreviewCurrent({ selection, files: previews }), refused);
-  roots['owner-2'] = 'first';
+  music = '/music'; disabled = 'owner-2';
   await assert.rejects(service.assertRecipientsCurrent({ selection }), refused);
 });
 test('separate receipts fulfill only their exact owner, request and track', () => {

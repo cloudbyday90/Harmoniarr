@@ -19,6 +19,7 @@ import { seedScanReceiptFixture, startScanReceiptWorker } from '../../testing/in
 import { createOperatorTrackReceiptStore } from '../../src/server/metadata/operator-track-receipt-store.js';
 import { bootstrapDatabaseSchemaFromSnapshot } from '../../src/server/schema-bootstrap.js';
 import { createLibraryScanReceiptStore } from '../../src/server/library/library-scan-receipt-store.js';
+import { createWantedReceiptVerificationService } from '../../src/server/library/library-wanted-receipt-verification-service.js';
 import { captureScanReceipt } from '../../src/server/library/library-scan-receipt-policy.js';
 import { seedTrackReceiptCandidate } from '../../testing/integration/operator-track-receipt-fixture.js';
 
@@ -54,6 +55,17 @@ suite('Original scan acquisition owns negative private receipt observations', ()
     assert.equal((await negatives(c)).length, 0);
   }));
 
+  test('keeps a track received in an old personal folder until its file is gone', { timeout: config.scenarioTimeoutMs }, async t => scenario(t, async c => {
+    assert.ok(c.privateFiles.every(file => file.includes('users')), 'The fixture keeps its files in old personal folders');
+    const verifier = createWantedReceiptVerificationService();
+    const verify = async receipt => (await verifier.verify({ receipt, ownerId: receipt.ownerId, queryable: c.pool })).available;
+    const kept = await startScanReceiptWorker(c); await kept.done;
+    assert.equal((await negatives(c)).length, 0);
+    for (const receipt of c.receipts) assert.equal(await verify(receipt), true);
+    await rm(c.privateFiles[0]);
+    assert.deepEqual([await verify(c.receipts[0]), await verify(c.receipts[1])], [false, true]);
+  }));
+
   test('a held old walk cannot mark a restored file or replaced receipt revision missing', { timeout: config.scenarioTimeoutMs }, async t => {
     for (const change of ['restored', 'revision', 'new_receipt']) await scenario(t, async c => {
       await rm(c.privateFiles[0]); const entered = createScopedFixtureGate(c.scope); const resume = createScopedFixtureGate(c.scope);
@@ -87,7 +99,7 @@ suite('Original scan acquisition owns negative private receipt observations', ()
         CREATE TRIGGER refuse_negative_receipt_event BEFORE INSERT ON import_candidate_events
         FOR EACH ROW EXECUTE FUNCTION refuse_negative_receipt_event()`);
       const job = await startScanReceiptWorker(c, { afterWalk: async () => {
-        if (refusal === 'root') await c.pool.query("UPDATE app_users SET managed_library_relative_root='changed-after-walk' WHERE id=$1", [c.receipts[0].ownerId]);
+        if (refusal === 'root') await c.pool.query("UPDATE app_settings SET setting_value='\"/moved-after-walk\"'::jsonb WHERE namespace='paths' AND setting_key='music'");
         if (refusal === 'cancel') await c.pool.query('UPDATE operation_runs SET cancel_requested_at=clock_timestamp() WHERE id=$1', [c.run.id]);
       } }); await job.done;
       assert.deepEqual(await snapshotCatalogueFixture(c), priorCatalogue); assert.equal((await negatives(c)).length, 0);

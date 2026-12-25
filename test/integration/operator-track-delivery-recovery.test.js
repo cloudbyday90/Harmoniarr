@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { after, before, suite, test } from 'node:test';
-import { readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createPostgresIntegrationRuntime } from '../../testing/postgres-integration-runtime.js';
 import { withIntegrationApp } from '../../testing/integration/app-runtime.js';
@@ -48,26 +48,29 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       assert.equal((await c.pool.query('SELECT count(*)::integer AS count FROM operator_track_receipts WHERE import_candidate_id=$1', [c.candidateId])).rows[0].count, 0);
       const bytes = await readFile(first.libraryTarget.path);
       const progress = current.normalizedPayload.operatorTrackDeliveryProgress;
-      await symlink(first.delivery.libraryRoot, second.delivery.libraryRoot, 'junction');
-      try { await assert.rejects(c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId }), refused); }
-      finally { await rm(second.delivery.libraryRoot, { force: true }); }
       await writeFile(first.libraryTarget.path, 'Changed first delivery');
       await assert.rejects(c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId }), refused);
       await writeFile(first.libraryTarget.path, bytes);
       const owner = second.delivery.ownerId;
-      const originalRoot = (await c.pool.query('SELECT managed_library_relative_root FROM app_users WHERE id=$1', [owner])).rows[0].managed_library_relative_root;
-      for (const change of ['root', 'disabled', 'consent', 'catalog', 'checkpoint']) {
-        if (change === 'root') await c.pool.query("UPDATE app_users SET managed_library_relative_root='changed-recovery-root' WHERE id=$1", [owner]);
+      const setMusicRoot = value => c.pool.query("UPDATE app_settings SET setting_value=$1::jsonb WHERE namespace='paths' AND setting_key='music'", [JSON.stringify(value)]);
+      const originalRoot = (await c.pool.query("SELECT setting_value FROM app_settings WHERE namespace='paths' AND setting_key='music'")).rows[0].setting_value;
+      const setProgress = value => c.pool.query("UPDATE import_candidates SET normalized_payload=jsonb_set(normalized_payload,'{operatorTrackDeliveryProgress}',$2::jsonb) WHERE id=$1", [c.candidateId, JSON.stringify(value)]);
+      // Delivery started before the upgrade, when each person still had their own folder.
+      const inPersonalFolder = file => ({ ...file, libraryPath: file.libraryPath.replace(file.delivery.libraryRoot, `${file.delivery.libraryRoot}/users/old`),
+        delivery: { ...file.delivery, libraryRoot: `${file.delivery.libraryRoot}/users/old` } });
+      for (const change of ['root', 'personal_folder', 'disabled', 'consent', 'catalog', 'checkpoint']) {
+        if (change === 'root') await setMusicRoot('/moved-library');
+        if (change === 'personal_folder') await setProgress({ ...progress, plans: progress.plans.map(inPersonalFolder), files: progress.files.map(inPersonalFolder) });
         if (change === 'disabled') await c.pool.query('UPDATE app_users SET is_disabled=TRUE WHERE id=$1', [owner]);
         if (change === 'consent') await c.pool.query('UPDATE operator_track_override SET is_desired=FALSE WHERE app_user_id=$1', [owner]);
         if (change === 'catalog') await c.pool.query("UPDATE metadata_tracks SET title='Changed catalog' WHERE id=$1", [progress.files[0].verifiedTrack.metadataTrackId]);
         if (change === 'checkpoint') await c.pool.query("UPDATE import_candidates SET normalized_payload=jsonb_set(normalized_payload,'{operatorTrackDeliveryProgress}','null'::jsonb) WHERE id=$1", [c.candidateId]);
         await assert.rejects(c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId }), refused);
-        if (change === 'root') await c.pool.query('UPDATE app_users SET managed_library_relative_root=$2 WHERE id=$1', [owner, originalRoot]);
+        if (change === 'root') await setMusicRoot(originalRoot);
         if (change === 'disabled') await c.pool.query('UPDATE app_users SET is_disabled=FALSE WHERE id=$1', [owner]);
         if (change === 'consent') await c.pool.query('UPDATE operator_track_override SET is_desired=TRUE WHERE app_user_id=$1', [owner]);
         if (change === 'catalog') await c.pool.query('UPDATE metadata_tracks SET title=$2 WHERE id=$1', [progress.files[0].verifiedTrack.metadataTrackId, progress.files[0].verifiedTrack.title]);
-        if (change === 'checkpoint') await c.pool.query("UPDATE import_candidates SET normalized_payload=jsonb_set(normalized_payload,'{operatorTrackDeliveryProgress}',$2::jsonb) WHERE id=$1", [c.candidateId, JSON.stringify(progress)]);
+        if (['checkpoint', 'personal_folder'].includes(change)) await setProgress(progress);
       }
       await c.pool.query(`CREATE FUNCTION reject_track_source_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF NEW.event_type='operator_track_source_retired' THEN RAISE EXCEPTION 'Controlled required source event'; END IF; RETURN NEW; END $$;

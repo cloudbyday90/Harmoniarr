@@ -38,7 +38,7 @@ export function createOperatorTrackAcquisitionStore({ getPoolFn = getPool,
     return result.rows;
   }
   async function readDeliveryOwner({ ownerId, queryable }) {
-    const result = await db(queryable).query('SELECT id,is_disabled,managed_library_relative_root FROM app_users WHERE id=$1::uuid', [ownerId]);
+    const result = await db(queryable).query('SELECT id,is_disabled FROM app_users WHERE id=$1::uuid', [ownerId]);
     return result.rows[0] ?? null;
   }
   async function readOwnerRootContext(input) { return rootContextStore.readOwnerRootContext(input); }

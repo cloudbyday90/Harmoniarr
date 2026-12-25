@@ -114,7 +114,6 @@ export function createImportCandidateModule({
     },
     status: 'healthy',
   }),
-  getAppUserById = null,
   listIgnoredUsernamesFn = async () => [],
   listSourceUserReputationIndexFn = async () => new Map(),
   onDownloadCompletedFn = null,
@@ -170,7 +169,6 @@ export function createImportCandidateModule({
   }),
   importCandidatePreviewService = createImportCandidatePreviewService({
     getImportCandidate: importCandidateService.getImportCandidate,
-    getAppUserById,
   }),
   importCandidateApplyPreviewService = createImportCandidateApplyPreviewService({
     listImportCandidateFileDecisions,

@@ -17,7 +17,7 @@ export function createWantedReceiptVerificationService({ fingerprintTrackFile = 
   if (typeof allowGroupedReceipts !== 'boolean') throw new TypeError('Invalid receipt grouping setting');
   if (typeof allowBoundedRootReads !== 'boolean') throw new TypeError('Invalid bounded root setting');
   const rootResolver = resolvePrivateTrackRoot === undefined
-    ? createOperatorTrackDeliveryPlanService().resolvePrivateOwnerRoot : resolvePrivateTrackRoot;
+    ? createOperatorTrackDeliveryPlanService().resolveDeliveryRoot : resolvePrivateTrackRoot;
   const readRoot = ({ ownerId, queryable, observer, expectedTransactionId = null }) => observer.measure('root_resolution',
     () => rootResolver({ ownerId, queryable, ...(expectedTransactionId ? { expectedTransactionId } : {}) }));
   async function fingerprint(receipt, currentRoot, observer) {
