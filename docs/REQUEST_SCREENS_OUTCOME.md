@@ -31,6 +31,24 @@ There is no database migration and no new setting.
 | Every Plex user saw a red "Unavailable" badge, because only owners may read the health information. Older | Real-app check | The badge is hidden for them |
 | The Soulseek tab always said "Status unknown", and a search could end without its last results. Older | Real-app check | Both work |
 
+## Fixed afterwards
+
+- **Albums with poor tags were downloaded again.** An album whose songs had no
+  usable tags was added but never counted as in the library, so anyone who asked
+  later stayed on "Requested" and the album was downloaded again. One song with a
+  different title in its tags could do the same. Scans now also use what the
+  import recorded: which album, and which song, each file is. Tags still win when
+  they name a song on that album. If the files are deleted, the album can be asked
+  for again. No music file is changed.
+- **Songs could be saved under each other's names.** Files were named in the order
+  the other person's computer listed them. They are now matched by the number and
+  title in their file names, and that order is used only when the names say nothing.
+
+In the real app with untagged songs, someone who asked after the album arrived saw
+In library at once, after one search and one download. An album imported earlier is
+put right by the next library scan, as long as its import record is still kept
+(at least 90 days by default).
+
 ## Different from the plan
 
 - Some words on the owner's phone menu are shorter and smaller, so that all seven
@@ -69,12 +87,9 @@ a real installation.
 
 ## Known limits
 
-- **Albums the library cannot recognise.** If the downloaded songs have no usable
-  artist, album or title tags, the album is added but not recognised as complete.
-  The people who asked before it arrived see "In library". Anyone who asks later
-  stays on "Requested", and the album is downloaded again when the wait between
-  searches ends, six hours by default. This was seen in the real app with untagged
-  songs, with the wait cut short for the test. It is older than this work and needs its own fix.
+- An album the owner adds by hand with too many or too few songs is still
+  recognised only by its tags. Automatic downloads never add such an album.
+- Songs that an earlier version saved under another song's name keep that name.
 - An album that MusicBrainz could not identify when it was requested shows
   "Request" on its card after a reload, while My Requests says "Needs help".
 - Labels are read when a page opens. If someone else's copy arrives meanwhile, the
