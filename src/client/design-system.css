@@ -1109,6 +1109,15 @@ body,
   text-align: center;
 }
 
+/* Seven items share a phone's width, so each label gets all of its share. */
+.hx-bottom-nav-list:has(> :nth-child(7)) .hx-bottom-nav-item {
+  padding-inline: 0;
+}
+
+.hx-bottom-nav-list:has(> :nth-child(7)) .hx-bottom-nav-item-label {
+  font-size: clamp(0.55rem, 2.55vw, 0.65rem);
+}
+
 .hx-bottom-nav-badge {
   position: absolute;
   top: 6px;

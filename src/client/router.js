@@ -93,6 +93,14 @@ const requesterRestrictedRouteNames = new Set([
   'downloader',
 ]);
 
+// Notifications go to everyone with a link to the owner's page. A Plex user
+// opens their own page for the same thing instead of being sent to Home.
+const requesterRouteAlternatives = new Map([
+  ['activity-releases', 'new-releases'],
+  ['activity-wanted', 'my-requests'],
+  ['downloader', 'my-requests'],
+]);
+
 function defaultAuthenticatedRouteName() {
   return 'dashboard';
 }
@@ -133,6 +141,7 @@ const router = createRouter({
         { path: 'requests', name: 'request-music', component: RequestMusicView },
         { path: 'requests/:id', name: 'request-detail', component: RequestDetailView },
         { path: 'my-requests', name: 'my-requests', component: MyRequestsView },
+        { path: 'new-releases', name: 'new-releases', component: ActivityReleasesView },
         { path: 'artists/:mbid', name: 'artist-detail', component: ArtistDetailView },
 
         {
@@ -233,6 +242,10 @@ router.beforeEach(async (to) => {
   }
 
   const access = { routeName: to.name, actorRole: sessionStore.state.user?.role };
+  if (access.actorRole === 'requester' && requesterRouteAlternatives.has(to.name)) {
+    return { name: requesterRouteAlternatives.get(to.name) };
+  }
+
   const settingsRedirect = resolveSettingsRouteRedirect(access);
   if (settingsRedirect) return settingsRedirect;
 

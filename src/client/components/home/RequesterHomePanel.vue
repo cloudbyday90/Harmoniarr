@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
       <section v-if="hasRadar" class="radar-strip" aria-label="Release radar">
         <div class="radar-strip-header">
           <h2 class="radar-strip-title">{{ radarStripLabel }}</h2>
-          <RouterLink :to="{ name: 'activity-releases' }" class="radar-strip-link">See all</RouterLink>
+          <RouterLink :to="{ name: 'new-releases' }" class="radar-strip-link">See all</RouterLink>
         </div>
         <div class="radar-strip-scroll">
           <ReleaseCard

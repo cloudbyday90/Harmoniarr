@@ -190,8 +190,8 @@ suite('Missing Music legacy route scope browser acceptance', () => {
       assert.equal(decisionRequests[0].search, '');
 
       await page.goto(`${baseUrl}/app/acquisition/downloader`, { waitUntil: 'domcontentloaded' });
-      await page.getByRole('heading', { exact: true, name: 'Home' }).waitFor();
-      assert.equal(new URL(page.url()).pathname, '/app');
+      await page.getByRole('heading', { exact: true, level: 1, name: 'My Requests' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/app/my-requests');
       assert.deepEqual(downloaderRequests, []);
     }, { scenarioName: 'missing_music_requester_legacy_scope' });
   });

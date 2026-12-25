@@ -29,7 +29,7 @@ import {
 test('administrator navigation follows the Missing Music then Downloader workflow', () => {
   assert.deepEqual(
     buildAdminNav().map((item) => item.name),
-    ['dashboard', 'discover', 'missing', 'downloader', 'activity', 'settings'],
+    ['dashboard', 'search', 'discover', 'missing', 'downloader', 'activity', 'settings'],
   );
   assert.ok(!buildAdminNav().some((item) => item.name === 'acquisition'));
 });
@@ -37,13 +37,13 @@ test('administrator navigation follows the Missing Music then Downloader workflo
 test('operator navigation exposes Missing Music but not the protected Downloader workspace', () => {
   assert.deepEqual(
     buildOperatorNav().map((item) => item.name),
-    ['dashboard', 'discover', 'missing', 'activity', 'settings'],
+    ['dashboard', 'search', 'discover', 'missing', 'activity', 'settings'],
   );
   assert.ok(!buildOperatorNav().some((item) => item.name === 'downloader'));
 });
 
 test('Missing Music has one stable visible label and the intended icon', () => {
-  for (const navigation of [buildAdminNav(), buildOperatorNav(), buildRequesterNav()]) {
+  for (const navigation of [buildAdminNav(), buildOperatorNav()]) {
     const missingMusic = navigation.find((item) => item.name === 'missing');
     assert.ok(missingMusic);
     assert.equal(missingMusic.label, 'Missing Music');
@@ -51,12 +51,11 @@ test('Missing Music has one stable visible label and the intended icon', () => {
   }
 });
 
-test('requester navigation provides their scoped Missing Music worklist', () => {
+test('requester navigation has only what a Plex user needs', () => {
   assert.deepEqual(
     buildRequesterNav().map((item) => item.name),
-    ['dashboard', 'missing', 'discover', 'search', 'my-requests'],
+    ['dashboard', 'search', 'my-requests'],
   );
-  assert.ok(!buildRequesterNav().some((item) => item.name === 'music-queue'));
 });
 
 test('navigation helpers return stable immutable references', () => {
@@ -68,15 +67,15 @@ test('navigation helpers return stable immutable references', () => {
 test('buildVisibleNav selects the explicit session role without treating it as authorization', () => {
   assert.deepEqual(
     buildVisibleNav('admin', 99).map((item) => item.name),
-    ['dashboard', 'discover', 'missing', 'downloader', 'activity', 'settings'],
+    ['dashboard', 'search', 'discover', 'missing', 'downloader', 'activity', 'settings'],
   );
   assert.deepEqual(
     buildVisibleNav('operator', 99).map((item) => item.name),
-    ['dashboard', 'discover', 'missing', 'activity', 'settings'],
+    ['dashboard', 'search', 'discover', 'missing', 'activity', 'settings'],
   );
   assert.deepEqual(
     buildVisibleNav('requester', 0).map((item) => item.name),
-    ['dashboard', 'missing', 'discover', 'search', 'my-requests'],
+    ['dashboard', 'search', 'my-requests'],
   );
 });
 
@@ -92,7 +91,7 @@ test('buildVisibleNav preserves the requester notification badge without mutatin
 test('buildVisibleNav accepts the former requester boolean while callers move to explicit roles', () => {
   assert.deepEqual(
     buildVisibleNav(true, 0).map((item) => item.name),
-    ['dashboard', 'missing', 'discover', 'search', 'my-requests'],
+    ['dashboard', 'search', 'my-requests'],
   );
 });
 

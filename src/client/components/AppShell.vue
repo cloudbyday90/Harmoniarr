@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
         </div>
 
         <RouterLink
-          v-if="activeJobs !== null"
+          v-if="!isRequester && activeJobs !== null"
           :to="{ name: 'activity-operations' }"
           class="hx-topbar-pill"
           :data-status="activeJobs > 0 ? 'busy' : 'idle'"
@@ -579,7 +579,7 @@ onBeforeUnmount(() => {
               <svg v-else-if="item.icon === 'requests'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H7l-3 3z"/></svg>
               <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
             </span>
-            <span class="hx-bottom-nav-item-label">{{ item.label }}</span>
+            <span class="hx-bottom-nav-item-label">{{ item.shortLabel ?? item.label }}</span>
             <span v-if="item.badge" class="hx-bottom-nav-badge" aria-hidden="true">{{ item.badge }}</span>
           </RouterLink>
         </li>

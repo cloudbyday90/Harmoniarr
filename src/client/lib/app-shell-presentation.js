@@ -22,13 +22,15 @@
  */
 
 /**
- * @typedef {{ name: string, label: string, icon: string, exact?: true, badge?: number }} NavItem
+ * @typedef {{ name: string, label: string, shortLabel?: string, icon: string, exact?: true, badge?: number }} NavItem
+ *   `shortLabel` is for the phone menu, where seven items share the width.
  */
 
 const ADMIN_NAV = Object.freeze([
   Object.freeze({ name: 'dashboard', label: 'Home', icon: 'library', exact: true }),
+  Object.freeze({ name: 'search', label: 'Search', icon: 'search' }),
   Object.freeze({ name: 'discover', label: 'Discover', icon: 'discover' }),
-  Object.freeze({ name: 'missing', label: 'Missing Music', icon: 'missing' }),
+  Object.freeze({ name: 'missing', label: 'Missing Music', shortLabel: 'Missing', icon: 'missing' }),
   Object.freeze({ name: 'downloader', label: 'Downloader', icon: 'download' }),
   Object.freeze({ name: 'activity', label: 'Activity', icon: 'activity' }),
   Object.freeze({ name: 'settings', label: 'Settings', icon: 'settings' }),
@@ -36,16 +38,15 @@ const ADMIN_NAV = Object.freeze([
 
 const OPERATOR_NAV = Object.freeze([
   Object.freeze({ name: 'dashboard', label: 'Home', icon: 'library', exact: true }),
+  Object.freeze({ name: 'search', label: 'Search', icon: 'search' }),
   Object.freeze({ name: 'discover', label: 'Discover', icon: 'discover' }),
-  Object.freeze({ name: 'missing', label: 'Missing Music', icon: 'missing' }),
+  Object.freeze({ name: 'missing', label: 'Missing Music', shortLabel: 'Missing', icon: 'missing' }),
   Object.freeze({ name: 'activity', label: 'Activity', icon: 'activity' }),
   Object.freeze({ name: 'settings', label: 'Settings', icon: 'settings' }),
 ]);
 
 const REQUESTER_NAV = Object.freeze([
   Object.freeze({ name: 'dashboard', label: 'Home', icon: 'library', exact: true }),
-  Object.freeze({ name: 'missing', label: 'Missing Music', icon: 'missing' }),
-  Object.freeze({ name: 'discover', label: 'Discover', icon: 'discover' }),
   Object.freeze({ name: 'search', label: 'Search', icon: 'search' }),
   Object.freeze({ name: 'my-requests', label: 'My Requests', icon: 'requests' }),
 ]);
