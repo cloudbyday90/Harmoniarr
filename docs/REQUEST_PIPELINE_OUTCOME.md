@@ -75,10 +75,8 @@ Not run: the tests that run inside the Docker image (`test/native`) and
 
 **Where files go**
 
-- Albums go to the shared library unless the person has a personal folder. An
-  album followed by one person and requested by another always goes there.
-- A personal folder set under Settings > Media storage still makes the finished
-  download wait for an admin. One set on the user's own record does not.
+- Every album goes to the shared music folder. Personal folders were removed
+  afterwards; see the [outcome](SINGLE_MUSIC_FOLDER_OUTCOME.md).
 - Harmoniarr records who asked for an album. It does not change who can see it
   in Plex; that depends on the libraries shared with each person in Plex.
 
@@ -92,11 +90,11 @@ Not run: the tests that run inside the Docker image (`test/native`) and
   even if someone new asks for it.
 - "Needs review" requests are not searched again by themselves.
 
-## Decided next: one music folder
+## Built next: one music folder
 
 On 2026-12-24 the owner chose one shared music folder for everyone, with the
-people who asked for an album linked to it. Only admins will see names. See the
-[design](SINGLE_MUSIC_FOLDER_DESIGN.md) and its plan; it has not been built yet.
+people who asked for an album linked to it. Only admins see names. See the
+[outcome](SINGLE_MUSIC_FOLDER_OUTCOME.md).
 
 ## When upgrading
 

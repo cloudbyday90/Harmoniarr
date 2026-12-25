@@ -1,7 +1,8 @@
 # One shared music folder: design
 
 Date: 2026-12-24. Status: **approved 2026-12-24**. See the
-[build plan](superpowers/plans/2026-12-24-single-music-folder.md).
+[build plan](superpowers/plans/2026-12-24-single-music-folder.md) and the
+[outcome](SINGLE_MUSIC_FOLDER_OUTCOME.md).
 
 ## Why
 
@@ -45,8 +46,9 @@ This matches the request pages.
 
 ## Limits we accept
 
-- If the upgrade happens while a shared single-track download is half copied, an
-  admin has to finish it.
+- If the upgrade happens while a shared single-track download is half copied, it
+  starts again in the shared folder and the old copy stays. (Changed while
+  building: the first version left this to an admin, who had no way to do it.)
 - After an admin requests an album for someone, the new name appears the next
   time the album is opened.
 
