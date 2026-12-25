@@ -126,10 +126,12 @@ async function getOwnedRecordingIds(releaseId, pool) {
     `
       SELECT DISTINCT mt.metadata_recording_id
       FROM library_file_matches lfm
+      JOIN library_files lf ON lf.id = lfm.library_file_id
       JOIN metadata_tracks mt ON mt.id = lfm.metadata_track_id
       JOIN metadata_media mm ON mm.id = mt.metadata_medium_id
       WHERE mm.metadata_release_id = $1
-        AND lfm.match_decision = 'accepted'
+        AND lfm.match_status = 'matched'
+        AND lf.deleted_at IS NULL AND lf.file_state = 'observed'
     `,
     [releaseId],
   );

@@ -49,6 +49,32 @@ async function addRequest(pool, { album, by, edition = 0, kind = 'release', reci
   [by, recipient, kind, state, album.title, kind === 'track' ? 'One Song' : null, album.editions[edition].mbid, album.editions[edition].id, album.id]);
 }
 
+/** Three songs: one in the library, one whose file was deleted, and one with an unsure match. */
+async function seedPartlyOwnedAlbum(pool, title) {
+  const album = await seedAlbum(pool, title);
+  const editionId = album.editions[0].id;
+  await pool.query('UPDATE metadata_releases SET is_canonical = TRUE WHERE id = $1', [editionId]);
+  const medium = await pool.query('INSERT INTO metadata_media (metadata_release_id, position, track_count) VALUES ($1, 1, 3) RETURNING id', [editionId]);
+  const root = await pool.query("INSERT INTO library_roots (name, path, canonical_path) VALUES ('Music', $1, $1) RETURNING id", [`/music/${randomUUID()}`]);
+  const songs = [['Owned', 'matched', null], ['Deleted', 'matched', new Date()], ['Unsure', 'ambiguous', null]];
+  for (const [index, [song, matchStatus, deletedAt]] of songs.entries()) {
+    const recording = await pool.query(`INSERT INTO metadata_recordings (source_provider, source_recording_id, musicbrainz_recording_id, title)
+      VALUES ('musicbrainz', $1::text, $1::uuid, $2) RETURNING id`, [randomUUID(), song]);
+    const track = await pool.query(`INSERT INTO metadata_tracks (metadata_medium_id, metadata_recording_id, position, title)
+      VALUES ($1, $2, $3, $4) RETURNING id`, [medium.rows[0].id, recording.rows[0].id, index + 1, song]);
+    const file = await pool.query(`INSERT INTO library_files (library_root_id, canonical_path, relative_path, filename, extension, size_bytes, deleted_at)
+      VALUES ($1, $2, $3, $3, 'flac', 1, $4) RETURNING id`, [root.rows[0].id, `/music/${randomUUID()}.flac`, `${song}.flac`, deletedAt]);
+    await pool.query(`INSERT INTO library_file_matches (library_file_id, metadata_release_group_id, metadata_release_id, metadata_medium_id,
+        metadata_track_id, metadata_recording_id, match_status, confidence, matched_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, 'high', 'test')`,
+    [file.rows[0].id, album.id, editionId, medium.rows[0].id, track.rows[0].id, recording.rows[0].id, matchStatus]);
+  }
+  await pool.query(`INSERT INTO library_release_reconciliations (metadata_artist_id, metadata_release_group_id, metadata_release_id,
+      reconciliation_status, expected_track_count, matched_track_count, missing_track_count, matched_file_count, duplicate_track_count)
+    SELECT metadata_artist_id, id, $2, 'partial', 3, 1, 2, 1, 0 FROM metadata_release_groups WHERE id = $1`, [album.id, editionId]);
+  return album;
+}
+
 suite('integration who asked for an album', () => {
   before(async () => {
     try {
@@ -106,6 +132,23 @@ suite('integration who asked for an album', () => {
       const operatorView = await view(dave.client, album);
       assert.equal(operatorView.requestState, null, 'One song is not the album');
       for (const body of [aliceView, bobView, carolView, operatorView]) assert.equal(Object.hasOwn(body, 'requesters'), false);
+    });
+  });
+
+  test('an album that is partly in the library opens and marks only the songs it has', { timeout: config.scenarioTimeoutMs }, async (t) => {
+    if (unavailableReason) { t.skip(unavailableReason); return; }
+    await runtime.runScenario(async ({ client: admin, getPoolFn }) => {
+      const pool = getPoolFn();
+      const adminId = (await bootstrapAdminSession(admin)).payload.user.id;
+      const album = await seedPartlyOwnedAlbum(pool, 'Amber');
+      await addRequest(pool, { album, by: adminId, state: 'already_exists' });
+
+      const { payload, response } = await admin.requestJson(`/api/v1/metadata/musicbrainz/release-groups/${album.mbid}/tracklist`);
+      assert.equal(response.status, 200, JSON.stringify(payload));
+      assert.equal(payload.ownership.matchedTrackCount, 1);
+      assert.deepEqual(payload.media[0].tracks.map(({ isOwned, title }) => [title, isOwned]), [['Owned', true], ['Deleted', false], ['Unsure', false]]);
+      assert.equal(payload.requesters.length, 1);
+      assert.equal(payload.requestState.status, 'already_exists');
     });
   });
 });
