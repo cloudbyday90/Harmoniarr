@@ -54,6 +54,7 @@ import { createLibraryDiscoveryWorker } from './library-discovery-worker.js';
 import { createLibraryEmbeddedArtworkService } from './library-embedded-artwork-service.js';
 import { createLibraryFileMatcherService } from './library-file-matcher-service.js';
 import { createLibraryFileMatchStore } from './library-file-match-store.js';
+import { createLibraryImportedTrackService } from './library-imported-track-service.js';
 import { createLibraryFileMatchService } from './library-file-match-service.js';
 import { createLibraryAlbumStatusService } from './library-album-status-service.js';
 import { createLibraryMediaRequestFulfillmentService } from './library-media-request-fulfillment-service.js';
@@ -345,6 +346,7 @@ export function createLibraryModule({
     writeOwnedLibraryFileMatchBatch: libraryFileMatchService.writeOwnedLibraryFileMatchBatch,
   }),
   libraryReconciliationSummaryStore = createLibraryReconciliationSummaryStore(),
+  libraryImportedTrackService = createLibraryImportedTrackService(),
   libraryReconciliationSummaryService = createLibraryReconciliationSummaryService({
     libraryReconciliationSummaryStore,
   }),
@@ -498,6 +500,7 @@ export function createLibraryModule({
       : libraryScanRunStore.isCancellationRequested,
     markRunCancelled: libraryScanRunStore.markRunCancelled,
     matchLibraryFiles: libraryFileMatcherService.matchLibraryFiles,
+    resolveImportedTracks: libraryImportedTrackService.resolveImportedTracks,
     reconcileDiscoveryRequests: libraryDiscoveryRequestService.reconcileDiscoveryRequests,
     reconcileLibraryReleases: libraryReleaseReconciliationService.reconcileLibraryReleases,
     reconcileWantedReleases: libraryWantedReleaseService.reconcileWantedReleases,

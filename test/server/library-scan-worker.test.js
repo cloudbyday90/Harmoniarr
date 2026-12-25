@@ -572,3 +572,33 @@ test('createLibraryScanWorker matches freshly extracted tag payloads in the same
     }],
   });
 });
+
+test('a scan also matches unchanged files whose import is not reflected yet', async () => {
+  const unchanged = (id) => ({ id, canonicalPath: `/library/${id}.flac`, relativePath: `${id}.flac`, fileState: 'observed',
+    modifiedAt: '2026-04-30T18:00:00.000Z', sizeBytes: 123, tagExtractedModifiedAt: '2026-04-30T18:00:00.000Z',
+    tagExtractedSizeBytes: 123, tagPayload: { title: null } });
+  const changed = { ...unchanged('changed'), tagPayload: null };
+  const importedTracks = new Map([['imported', { metadataTrackId: 'track-1' }], ['changed', { metadataTrackId: 'track-2' }]]);
+  let asked; let matched; let extracted;
+  const worker = createLibraryScanWorker({
+    acquireLease: async ({ runId }) => leaseForTest(runId),
+    executeScan: async () => ({ filesSeen: 3, libraryRoot: '/library' }),
+    extractLibraryFileTags: async ({ files }) => { extracted = files.map((file) => file.id); return { files }; },
+    markRunCompleted: async () => true,
+    markRunFailed: async ({ errorMessage }) => { assert.fail(errorMessage); },
+    markRunStarted: async () => true,
+    matchLibraryFiles: async (input) => { matched = input; },
+    recordLibraryScanCatalogue: async () => ({ files: [unchanged('settled'), unchanged('imported'), changed],
+      libraryRootId: 'root-1', observedFileCount: 3 }),
+    releaseLease: async () => {},
+    resolveImportedTracks: async (input) => { asked = input; return importedTracks; },
+  });
+
+  const { completion } = await worker.startWorkerRun({ libraryRoot: '/library', runId: 'run-imported' });
+  await completion;
+
+  assert.deepEqual(extracted, ['changed']);
+  assert.deepEqual(asked, { changedFileIds: ['changed'], libraryRootId: 'root-1' });
+  assert.deepEqual(matched.files.map((file) => file.id), ['changed', 'imported']);
+  assert.equal(matched.importedTracks, importedTracks);
+});

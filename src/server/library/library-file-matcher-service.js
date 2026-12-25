@@ -241,6 +241,28 @@ function resolveMatchResult({ candidates, file, normalizedTags }) {
   });
 }
 
+/**
+ * The import already decided which song of which album this file is. Its tags
+ * may still name another song on that album, but not move it to another one.
+ */
+function resolveImportedMatch({ candidates, file, importedTrack, normalizedTags }) {
+  const albumCandidates = candidates.filter((candidate) => candidate.metadataReleaseId === importedTrack.metadataReleaseId);
+  if (normalizedTags) {
+    const tagged = resolveMatchResult({
+      candidates: albumCandidates,
+      file: { ...file, scopeMetadataReleaseId: importedTrack.metadataReleaseId },
+      normalizedTags,
+    });
+    if (tagged.matchStatus === 'matched') return tagged;
+  }
+
+  const placed = albumCandidates.find((candidate) => candidate.metadataTrackId === importedTrack.metadataTrackId);
+  return placed ? buildMatchedResult(placed, {
+    importCandidateId: importedTrack.importCandidateId,
+    strategy: 'import_record',
+  }) : null;
+}
+
 export function createLibraryFileMatcherService({
   getPoolFn = getPool,
   writeOwnedLibraryFileMatchBatch,
@@ -281,7 +303,7 @@ export function createLibraryFileMatcherService({
     })));
   }
 
-  async function matchLibraryFiles({ files, ...context }) {
+  async function matchLibraryFiles({ files, importedTracks = new Map(), ...context }) {
     const prepared = captureFileMatchBatch({ ...context,
       files: Array.isArray(files) ? files.filter((file) => file.fileState === 'observed') : files });
     if (!prepared) throw createApiError(409, 'library_file_match_invalid', 'The original file-match sources are invalid');
@@ -290,6 +312,13 @@ export function createLibraryFileMatcherService({
 
     for (const file of prepared.files) {
       const normalizedTags = file.tagPayload ?? null;
+      const importedTrack = importedTracks.get(file.id);
+      const importedMatch = importedTrack
+        ? resolveImportedMatch({ candidates, file, importedTrack, normalizedTags }) : null;
+      if (importedMatch) {
+        matchResults.push({ ...importedMatch, libraryFileId: file.id });
+        continue;
+      }
       if (!normalizedTags) {
         matchResults.push({
           confidence: 'low',

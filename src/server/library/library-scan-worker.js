@@ -124,6 +124,7 @@ export function createLibraryScanWorker({
   recordLibraryScanCatalogue,
   releaseLease,
   renewLease,
+  resolveImportedTracks = null,
 } = {}) {
   if (typeof recordLibraryScanCatalogue !== 'function') {
     throw new TypeError('Library scan requires its guarded catalogue owner');
@@ -236,7 +237,16 @@ export function createLibraryScanWorker({
 
         if (matchLibraryFiles && observedCatalogFiles.length) {
           phaseTiming.startPhase('file_matching');
-          const filesToMatch = extractLibraryFileTags ? filesToExtract : observedCatalogFiles;
+          const changedFiles = extractLibraryFileTags ? filesToExtract : observedCatalogFiles;
+          const changedFileIds = new Set(changedFiles.map((file) => file.id));
+          const importedTracks = await resolveImportedTracks?.({
+            changedFileIds: [...changedFileIds],
+            libraryRootId: catalogResult.libraryRootId,
+          }) ?? new Map();
+          const filesToMatch = [
+            ...changedFiles,
+            ...observedCatalogFiles.filter((file) => importedTracks.has(file.id) && !changedFileIds.has(file.id)),
+          ];
           if (filesToMatch.length > 0) {
             await matchLibraryFiles({
               runId,
@@ -245,6 +255,7 @@ export function createLibraryScanWorker({
               libraryRootPath: summary.libraryRoot,
               libraryRootId: catalogResult.libraryRootId,
               files: filesToMatch,
+              ...(importedTracks.size > 0 ? { importedTracks } : {}),
             });
           }
           phaseTiming.finishPhase('file_matching');

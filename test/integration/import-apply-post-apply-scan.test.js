@@ -13,6 +13,7 @@ import { createMaintenanceLockWriteGuardService } from '../../src/server/recover
 import { createLibraryFileMatcherService } from '../../src/server/library/library-file-matcher-service.js';
 import { createLibraryFileMatchStore } from '../../src/server/library/library-file-match-store.js';
 import { createLibraryFileMatchService } from '../../src/server/library/library-file-match-service.js';
+import { createLibraryImportedTrackService } from '../../src/server/library/library-imported-track-service.js';
 import { createLibraryTagSnapshotStore } from '../../src/server/library/library-tag-snapshot-store.js';
 import { createLibraryTagSnapshotService } from '../../src/server/library/library-tag-snapshot-service.js';
 import { captureTagSnapshotSource } from '../../src/server/library/library-tag-snapshot-policy.js';
@@ -296,6 +297,7 @@ function buildLibraryScanHarness({
     markRunPaused: libraryScanRunStore.markRunPaused,
     markRunStarted: libraryScanRunStore.markRunStarted,
     matchLibraryFiles: libraryFileMatcherService.matchLibraryFiles,
+    resolveImportedTracks: createLibraryImportedTrackService({ getPoolFn }).resolveImportedTracks,
     recordLibraryScanCatalogue: scanCatalogue.recordLibraryScanCatalogue,
     reconcileLibraryReleases: libraryReleaseReconciliationService.reconcileLibraryReleases,
     releaseLease: libraryScanRunStore.releaseLease,
@@ -388,7 +390,13 @@ suite('integration import apply post-apply scan', () => {
 
   test('applies a request-owned candidate, scans with release hints, matches conventional tags, reconciles the release, and fulfills requests', {
     timeout: integrationRuntimeConfig.scenarioTimeoutMs,
-  }, async (t) => {
+  }, async (t) => applyAndScan(t, { matchedBy: 'conventional_tags', trackTitle: 'Foil' }));
+
+  test('an untagged album is in the library after its import, and a later scan puts an earlier one right', {
+    timeout: integrationRuntimeConfig.scenarioTimeoutMs,
+  }, async (t) => applyAndScan(t, { matchedBy: 'import_record', trackTitle: null }));
+
+  async function applyAndScan(t, { matchedBy, trackTitle }) {
     if (runtimeUnavailableReason) {
       t.skip(runtimeUnavailableReason);
       return;
@@ -514,7 +522,7 @@ suite('integration import apply post-apply scan', () => {
         const tagExtraction = createConventionalTagExtractionRecorder({
           artistName: 'Autechre',
           releaseTitle: 'Amber',
-          trackTitle: 'Foil',
+          trackTitle,
         });
         const libraryScanHarness = buildLibraryScanHarness({
           downloadsRoot,
@@ -588,10 +596,14 @@ suite('integration import apply post-apply scan', () => {
         );
         assert.equal(matchResult.rows[0]?.match_status, 'matched');
         assert.equal(matchResult.rows[0]?.confidence, 'high');
-        assert.equal(matchResult.rows[0]?.matched_by, 'conventional_tags');
+        assert.equal(matchResult.rows[0]?.matched_by, matchedBy);
         assert.equal(matchResult.rows[0]?.metadata_release_id, metadataFixture.metadataReleaseId);
         assert.equal(matchResult.rows[0]?.metadata_track_id, metadataFixture.metadataTrackId);
-        assert.equal(matchResult.rows[0]?.evidence.scopeMetadataReleaseId, metadataFixture.metadataReleaseId);
+        if (matchedBy === 'conventional_tags') {
+          assert.equal(matchResult.rows[0]?.evidence.scopeMetadataReleaseId, metadataFixture.metadataReleaseId);
+        } else {
+          assert.equal(matchResult.rows[0]?.evidence.importCandidateId, importCandidate.id);
+        }
 
         const reconciliationResult = await pool.query(
           `
@@ -610,11 +622,26 @@ suite('integration import apply post-apply scan', () => {
         assert.equal(detailResponse.response.status, 200);
         assert.equal(detailResponse.payload.mediaRequest.fulfillmentStatus.code, 'fulfilled');
         assert.equal(detailResponse.payload.mediaRequest.fulfillmentStatus.importCandidateId, importCandidate.id);
+
+        // An album imported before scans read the import record: unmatched, and its file never changes again.
+        await pool.query("UPDATE library_file_matches SET match_status = 'unmatched', matched_by = 'no_canonical_match', metadata_release_id = NULL, metadata_track_id = NULL");
+        await pool.query('DELETE FROM library_release_reconciliations');
+        const laterScan = await libraryScanHarness.libraryScanRunStore.createOperationRun({
+          status: 'pending', summary: { libraryRoot: musicRoot },
+        });
+        await libraryScanHarness.libraryScanWorker.startWorkerRun({ libraryRoot: musicRoot, runId: laterScan.id });
+        await waitForOperationRunStatus(pool, laterScan.id, 'completed');
+        assert.equal(tagExtraction.calls.length, 1);
+        const laterResult = await pool.query(
+          'SELECT reconciliation_status FROM library_release_reconciliations WHERE metadata_release_id = $1',
+          [metadataFixture.metadataReleaseId],
+        );
+        assert.equal(laterResult.rows[0]?.reconciliation_status, 'complete');
       } finally {
         await rm(testRoot, { force: true, recursive: true });
       }
     }, {
-      scenarioName: 'import_apply_post_apply_scan_conventional_tags',
+      scenarioName: `import_apply_post_apply_scan_${matchedBy}`,
     });
-  });
+  }
 });

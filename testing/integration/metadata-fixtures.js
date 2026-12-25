@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 export async function seedMetadataReleaseFixture({
   artistName = 'Autechre',
+  extraTrackTitles = [],
   firstReleaseDate = '1994-11-07',
   queryable,
   releaseDate = '1994-11-07',
@@ -114,6 +115,19 @@ export async function seedMetadataReleaseFixture({
     [metadataMediumId, metadataRecordingId, trackTitle, trackLengthMs, artistName],
   );
 
+  const metadataTrackIds = [trackResult.rows[0].id];
+  for (const [index, title] of extraTrackTitles.entries()) {
+    const extraTrack = await queryable.query(
+      `
+        INSERT INTO metadata_tracks (metadata_medium_id, position, number_text, title, length_ms, artist_credit)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id
+      `,
+      [metadataMediumId, index + 2, String(index + 2), title, trackLengthMs, artistName],
+    );
+    metadataTrackIds.push(extraTrack.rows[0].id);
+  }
+
   return {
     metadataArtistId,
     metadataMediumId,
@@ -121,6 +135,7 @@ export async function seedMetadataReleaseFixture({
     metadataReleaseGroupId,
     metadataReleaseId,
     metadataTrackId: trackResult.rows[0].id,
+    metadataTrackIds,
     musicBrainzArtistId,
   };
 }

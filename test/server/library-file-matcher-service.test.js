@@ -630,3 +630,66 @@ test('matchLibraryFiles flushes observed match results in one batch and skips ig
     matchedBy: 'missing_tag_payload',
   }]);
 });
+
+const importedFileId = '11111111-1111-4111-8111-111111111111';
+const importedTracks = new Map([[importedFileId, {
+  importCandidateId: 'candidate-1', metadataReleaseId: 'release-1', metadataTrackId: 'track-1',
+}]]);
+
+async function matchImportedFile({ rows, tagPayload }) {
+  let written;
+  const service = createLibraryFileMatcherService({
+    getPoolFn: () => ({ query: async () => ({ rows }) }),
+    writeOwnedLibraryFileMatchBatch: async (input) => { written = input; },
+  });
+  await service.matchLibraryFiles({ ...context, importedTracks,
+    files: [source({ id: importedFileId, fileState: 'observed', tagPayload })] });
+  return written.matches[0];
+}
+
+test('an imported file without usable tags is the song the import placed', async () => {
+  for (const tagPayload of [null, { title: null, track: { number: null }, musicBrainz: {} }]) {
+    assert.deepEqual(await matchImportedFile({ rows: [createTrackLookupRow()], tagPayload }), {
+      confidence: 'high',
+      evidence: { importCandidateId: 'candidate-1', strategy: 'import_record' },
+      libraryFileId: importedFileId,
+      matchStatus: 'matched',
+      matchedBy: 'import_record',
+      metadataArtistId: 'artist-1',
+      metadataMediumId: 'medium-1',
+      metadataRecordingId: 'recording-1',
+      metadataReleaseGroupId: 'release-group-1',
+      metadataReleaseId: 'release-1',
+      metadataTrackId: 'track-1',
+    });
+  }
+});
+
+test('tags that name another song on the imported album win over the import', async () => {
+  const match = await matchImportedFile({
+    rows: [createTrackLookupRow(), createTrackLookupRow({ metadata_track_id: 'track-2', track_position: 2, track_title: 'Montreal' })],
+    tagPayload: { title: 'Montreal', track: { number: 2 }, musicBrainz: {} },
+  });
+  assert.equal(match.metadataTrackId, 'track-2');
+  assert.equal(match.matchedBy, 'conventional_tags');
+});
+
+test('tags that name another edition do not take a file away from the album it was imported for', async () => {
+  const match = await matchImportedFile({
+    rows: [createTrackLookupRow(), createTrackLookupRow({ metadata_release_id: 'release-2', metadata_track_id: 'track-9',
+      recording_musicbrainz_recording_id: 'other-edition' })],
+    tagPayload: { title: 'Foil (demo take)', track: { number: 7 }, musicBrainz: { recordingId: 'other-edition' } },
+  });
+  assert.equal(match.metadataReleaseId, 'release-1');
+  assert.equal(match.metadataTrackId, 'track-1');
+  assert.equal(match.matchedBy, 'import_record');
+});
+
+test('an imported song that is no longer in the catalogue falls back to its tags', async () => {
+  const match = await matchImportedFile({
+    rows: [createTrackLookupRow({ metadata_release_id: 'release-2', metadata_track_id: 'track-9',
+      recording_musicbrainz_recording_id: 'current' })],
+    tagPayload: { title: 'Foil', track: { number: 1 }, musicBrainz: { recordingId: 'current' } },
+  });
+  assert.equal(match.metadataTrackId, 'track-9');
+});
