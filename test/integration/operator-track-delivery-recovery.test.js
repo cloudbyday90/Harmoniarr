@@ -17,6 +17,10 @@ import { createMediaFilesystemService } from '../../src/server/media/media-files
 import { createLibraryWantedReleaseService } from '../../src/server/library/library-wanted-release-service.js';
 import { createLibraryDiscoveryRequestService } from '../../src/server/library/library-discovery-request-service.js';
 import { buildMediaRequestFulfillmentStatus } from '../../src/server/library/library-media-request-fulfillment-service.js';
+import { createImportCandidateImportPendingSummaryService } from '../../src/server/import-candidates/import-candidate-import-pending-summary-service.js';
+import { createImportCandidatePreviewService } from '../../src/server/import-candidates/import-candidate-preview-service.js';
+import { createImportCandidateSelectionSummaryService } from '../../src/server/import-candidates/import-candidate-selection-summary-service.js';
+import { seedImportCandidateFixture } from '../../testing/integration/import-candidate-fixtures.js';
 
 const config = resolveIntegrationTestRuntimeConfig(); let postgres;
 const refused = { code: 'operator_track_scope_verification_required' };
@@ -148,6 +152,50 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       for (const file of [first, second]) assert.equal((await stat(file.libraryTarget.path)).isFile(), true);
       assert.deepEqual(await readFile(oldPath), oldBytes, 'The copy in the old folder is left alone');
       assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_requests WHERE request_state='already_exists'")).rows[0].count, 2);
+    } }));
+  test('a half-finished shared song is blocked in the lists without hiding another download', {
+    timeout: config.scenarioTimeoutMs,
+  }, async () => withIntegrationApp({ config, withPostgresIntegrationRuntimeFn: ({ run, phaseObserver }) => postgres.runIsolatedDatabase(run, { phaseObserver }),
+    run: async ({ workspaceDir }) => {
+      const c = await seedTrackDeliveryRecoveryFixture(workspaceDir);
+      const [first, second] = (await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId })).files;
+      const filesystem = createMediaFilesystemService();
+      await runTrackDeliveryApply(c, createImportCandidateApplyOperationService({ mediaInspectionService: c.inspection,
+        mediaFilesystemService: { ...filesystem, applyExclusiveFileMutationPlan: async plan => {
+          if (plan.destinationPath === second.libraryTarget.path) throw new Error('Controlled second copy failure');
+          return filesystem.applyExclusiveFileMutationPlan(plan);
+        } } }));
+      const other = await seedImportCandidateFixture({ queryable: c.pool, candidateOverrides: { status: 'import_pending', folderPath: 'other' } });
+      const setStatus = status => c.pool.query('UPDATE import_candidates SET status=$1 WHERE id=ANY($2::uuid[])', [status, [c.candidateId, other.id]]);
+      const setDisabled = value => c.pool.query('UPDATE app_users SET is_disabled=$2 WHERE id=$1', [second.delivery.ownerId, value]);
+      const { buildImportPendingCandidateSummary } = createImportCandidateImportPendingSummaryService({
+        listImportCandidates: c.candidates.listImportCandidates, previewImportCandidateApply: c.preview.previewImportCandidateApply });
+      const finished = async () => {
+        const { importPendingCandidates } = await buildImportPendingCandidateSummary();
+        assert.equal(importPendingCandidates.length, 2);
+        assert.equal(importPendingCandidates.find(entry => entry.id === other.id).applyPreview.counts.totalFiles, 1);
+        return importPendingCandidates.find(entry => entry.id === c.candidateId).importStatus;
+      };
+      const notAdded = /^This song download cannot be added yet\./u;
+      assert.notEqual((await finished()).code, 'blocked');
+
+      const moved = `${first.libraryTarget.path}.moved`;
+      await rename(first.libraryTarget.path, moved);
+      assert.match((await finished()).message, notAdded);
+      await rename(moved, first.libraryTarget.path);
+      await setDisabled(true);
+      assert.match((await finished()).message, notAdded);
+
+      await setStatus('selected');
+      const { selectedCandidates, counts } = await createImportCandidateSelectionSummaryService({ listImportCandidates: c.candidates.listImportCandidates,
+        previewImportCandidate: createImportCandidatePreviewService({ getImportCandidate: c.candidates.getImportCandidate }).previewImportCandidate,
+      }).buildSelectedImportCandidateSummary();
+      assert.equal(counts.totalSelected, 2);
+      assert.match(selectedCandidates.find(entry => entry.id === c.candidateId).executionStatus.message, /^This song download cannot start yet\./u);
+      assert.doesNotMatch(selectedCandidates.find(entry => entry.id === other.id).executionStatus.message, /song download/u);
+
+      await setStatus('import_pending'); await setDisabled(false);
+      assert.notEqual((await finished()).code, 'blocked');
     } }));
   test('expiry during a required delivery event rolls back its checkpoint and leaves an unrecorded copy under review', {
     timeout: config.scenarioTimeoutMs,

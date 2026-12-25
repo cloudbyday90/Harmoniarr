@@ -18,8 +18,11 @@
 
 import {
   buildStageCandidateBase,
+  isSongDownloadRefusal,
   normalizeStageSummaryLimit,
+  SONG_DOWNLOAD_NOT_ADDED_MESSAGE,
 } from './import-candidate-stage-summary.js';
+import { IMPORT_CANDIDATE_ADD_BLOCKER_CODES } from './import-candidate-add-blocker.js';
 import { createImportCandidateApplyPreviewService } from './import-candidate-apply-preview-service.js';
 import { buildImportCandidateVisibilityFilter } from './import-candidate-visibility.js';
 
@@ -41,6 +44,19 @@ function createEmptyImportPendingSummary(limit) {
     summary: {
       message: 'No completed downloads are waiting for import review yet.',
       status: 'empty',
+    },
+  };
+}
+
+function buildRefusedApplyPreview(error) {
+  if (!isSongDownloadRefusal(error)) throw error;
+  return {
+    counts: null,
+    preview: null,
+    summary: {
+      blockerCode: IMPORT_CANDIDATE_ADD_BLOCKER_CODES.UNSAFE_ADD_PLAN,
+      message: SONG_DOWNLOAD_NOT_ADDED_MESSAGE,
+      status: 'blocked',
     },
   };
 }
@@ -140,7 +156,7 @@ export function createImportCandidateImportPendingSummaryService({
     }
 
     const importPendingCandidates = await Promise.all(importPendingQueue.candidates.map(async (candidate) => {
-      const applyPreview = await resolveApplyPreview({ importCandidateId: candidate.id });
+      const applyPreview = await resolveApplyPreview({ importCandidateId: candidate.id }).catch(buildRefusedApplyPreview);
       const importStatus = resolveImportStatus(applyPreview);
 
       return {

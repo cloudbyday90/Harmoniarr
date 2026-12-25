@@ -17,6 +17,16 @@
  */
 
 import { createApiError } from '../api-error.js';
+import { OPERATOR_TRACK_SCOPE_BLOCKER } from '../metadata/operator-track-scope-policy.js';
+
+const SONG_DOWNLOAD_CHANGED = 'The song, its files or the people it is for have changed since it was chosen.';
+export const SONG_DOWNLOAD_NOT_STARTED_MESSAGE = `This song download cannot start yet. ${SONG_DOWNLOAD_CHANGED}`;
+export const SONG_DOWNLOAD_NOT_ADDED_MESSAGE = `This song download cannot be added yet. ${SONG_DOWNLOAD_CHANGED}`;
+
+/** One song download that fails its own checks must not stop the others. */
+export function isSongDownloadRefusal(error) {
+  return error?.code === OPERATOR_TRACK_SCOPE_BLOCKER;
+}
 
 export function normalizeStageSummaryLimit(value) {
   if (value == null || value === '') {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createImportCandidateImportPendingSummaryService } from '../../src/server/import-candidates/import-candidate-import-pending-summary-service.js';
+import { refuseOperatorTrackFiles } from '../../src/server/metadata/operator-track-file-policy.js';
 
 test('buildImportPendingCandidateSummary resolves import readiness over completed download candidates', async () => {
   const listImportCandidates = async (filters) => ({
@@ -206,4 +207,29 @@ test('buildImportPendingCandidateSummary uses singular blocked copy for one bloc
     summary.summary.message,
     '1 completed download candidate is blocked and needs operator attention before import apply can proceed.',
   );
+});
+
+test('a shared song download that no longer passes its checks is blocked without hiding the others', async () => {
+  const candidates = ['refused', 'fine'].map((id) => ({ fileCount: 2, folderPath: id, id, lockedFileCount: 0,
+    sourceProvider: 'slskd', sourceSearchId: `search-${id}`, totalSizeBytes: 1024, username: `${id}-user` }));
+  const buildService = (error) => createImportCandidateImportPendingSummaryService({
+    listImportCandidates: async () => ({ candidates, pagination: { limit: 25, offset: 0, total: 2 } }),
+    previewImportCandidateApply: async ({ importCandidateId }) => {
+      if (importCandidateId === 'refused') throw error;
+      return { counts: { readyCount: 1 }, files: [], preview: null, summary: { message: 'Ready.', status: 'ready' } };
+    },
+  });
+
+  const summary = await buildService(refuseOperatorTrackFiles()).buildImportPendingCandidateSummary();
+
+  assert.deepEqual(summary.counts, { blocked: 1, ready: 1, readyWithWarnings: 0, totalImportPending: 2 });
+  const [refused, fine] = summary.importPendingCandidates;
+  assert.equal(fine.importStatus.code, 'ready');
+  assert.equal(refused.folderPath, 'refused');
+  assert.equal(refused.planning.canPreview, false);
+  assert.deepEqual(refused.importStatus, { blockerCode: 'unsafe_add_plan', code: 'blocked',
+    message: 'This song download cannot be added yet. The song, its files or the people it is for have changed since it was chosen.' });
+
+  const other = new Error('Database unavailable');
+  await assert.rejects(buildService(other).buildImportPendingCandidateSummary(), other);
 });

@@ -174,3 +174,15 @@ test('a durably reverified first delivery resumes only the unresolved recipient 
   assert.equal(mutations.every(plan => !plan.sourcePath.includes('/0') && !plan.destinationPath.includes('/0')), true);
   assert.deepEqual(result.fileOperations[0].trackFileEvidence, evidence);
 });
+
+test('a delivered file that is gone refuses recovery, while a disk fault still surfaces', async () => {
+  const candidate = { status: 'import_pending', normalizedPayload: { operatorTrackDeliveryProgress: {
+    version: 1, participants, plans: captureTrackDeliveryPlans(preview.files), files: [verifiedOperation()] } } };
+  for (const [code, expected] of [['ENOENT', 'operator_track_scope_verification_required'],
+    ['ENOTDIR', 'operator_track_scope_verification_required'], ['EIO', 'EIO']]) {
+    const recovery = createOperatorTrackDeliveryRecoveryService({ store: { readCandidate: async () => candidate },
+      verifier: { assertCandidateCurrent: async () => selection },
+      fingerprintTrackFile: async () => { throw Object.assign(new Error(code), { code }); } });
+    await assert.rejects(recovery.resolveDelivered({ importCandidateId: 'candidate', files: preview.files }), { code: expected });
+  }
+});

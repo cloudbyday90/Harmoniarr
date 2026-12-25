@@ -26,6 +26,7 @@ import { captureRecoveryObservation } from './music-queue-recovery-policy.js';
 import { createApiError } from '../auth.js';
 import { selectOperatorTrackFiles } from '../metadata/operator-track-file-policy.js';
 import { preProviderRefusalReason } from './import-execution-pre-provider-policy.js';
+import { isSongDownloadRefusal, SONG_DOWNLOAD_NOT_STARTED_MESSAGE } from './import-candidate-stage-summary.js';
 import { hasPersistedMusicQueueOwnership } from './import-candidate-music-queue-auto-safe-add-policy.js';
 import { AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE } from './import-candidate-auto-download-run-service.js';
 import { createOperationRunLeaseHeartbeat } from '../heartbeat/operation-run-lease-heartbeat.js';
@@ -364,10 +365,44 @@ export function createImportCandidateExecutionWorker({
           }
 
           const sourceObservation = captureRecoveryObservation(candidate);
-          const trackSelection = selectOperatorTrackFiles(candidate);
-          const requestedFiles = buildEnqueueRequests((trackSelection?.files ?? candidate?.files ?? []).filter((file) => !file.isLocked));
-          const preparation = beginPreparation ? await beginPreparation({ runId, importCandidateId: summaryCandidate.id,
-            requestedFiles, sourceObservation, lease: acquiredLease }) : { tracked: false, allowPreparation: true };
+          // Nothing was sent. An album with a selected match is not searched again,
+          // so an automatic choice goes back for the next search to try.
+          const releaseUnsentChoice = async () => {
+            if (triggerSource !== AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE) return;
+            try { await reopenImportCandidate({ importCandidateId: summaryCandidate.id, reason: 'The download could not start' }); }
+            catch { /* Someone else already moved this match on. */ }
+          };
+          let requestedFiles; let preparation;
+          try {
+            const trackSelection = selectOperatorTrackFiles(candidate);
+            requestedFiles = buildEnqueueRequests((trackSelection?.files ?? candidate?.files ?? []).filter((file) => !file.isLocked));
+            preparation = beginPreparation ? await beginPreparation({ runId, importCandidateId: summaryCandidate.id,
+              requestedFiles, sourceObservation, lease: acquiredLease }) : { tracked: false, allowPreparation: true };
+          } catch (error) {
+            // An earlier unfinished preparation keeps its own record for review.
+            if (!isSongDownloadRefusal(error) || baseSnapshot.execution?.handoff) throw error;
+            counts.blocked += 1;
+            await updateImportExecutionRunItem({
+              importCandidateId: summaryCandidate.id,
+              itemStatus: 'blocked',
+              operationRunId: runId,
+              planningSnapshot: {
+                ...baseSnapshot,
+                execution: {
+                  ...baseSnapshot.execution,
+                  diagnostics: {
+                    downloadAcceptance: buildPlanningBlockedDiagnostic({
+                      candidate: summaryCandidate, message: SONG_DOWNLOAD_NOT_STARTED_MESSAGE,
+                    }),
+                  },
+                  outcome: 'blocked',
+                },
+              },
+              statusMessage: SONG_DOWNLOAD_NOT_STARTED_MESSAGE,
+            });
+            await releaseUnsentChoice();
+            continue;
+          }
           if (!preparation.allowPreparation) {
             if (preparation.epoch?.phase === 'may_have_dispatched' || preparation.epoch?.phase === 'preparing') counts.awaitingConfirmation += 1;
             else counts.blocked += 1;
@@ -379,13 +414,6 @@ export function createImportCandidateExecutionWorker({
             refusalAttempted = true;
             if (!await refusePreparation({ runId, importCandidateId: summaryCandidate.id, epochId: preparation.epochId,
               lease: acquiredLease, reasonCode })) throw createApiError(409, 'import_execution_preparation_stale', 'The preparation changed before its refusal could be recorded');
-          };
-          // Nothing was sent. An album with a selected match is not searched again,
-          // so an automatic choice goes back for the next search to try.
-          const releaseUnsentChoice = async () => {
-            if (triggerSource !== AUTO_DOWNLOAD_RUN_TRIGGER_SOURCE) return;
-            try { await reopenImportCandidate({ importCandidateId: summaryCandidate.id, reason: 'The download could not start' }); }
-            catch { /* Someone else already moved this match on. */ }
           };
           let prepared; let preparedRecovery; let dispatchBoundaryReached = false; let finalGuardFailed = false;
           try {

@@ -13,6 +13,11 @@ import { assertOperatorTrackMedia, refuseOperatorTrackFiles } from './operator-t
 import { captureTrackDeliveryPlans, readTrackDeliveryProgress, startedInPersonalFolders } from './operator-track-delivery-progress-policy.js';
 import { createMediaInspectionService } from '../media/media-inspection-service.js';
 
+// A delivered file that is gone is no longer the delivery on record.
+const refuseMissingFile = error => {
+  throw ['ENOENT', 'ENOTDIR'].includes(error?.code) ? refuseOperatorTrackFiles() : error;
+};
+
 export function createOperatorTrackDeliveryRecoveryService({ store = createOperatorTrackDeliveryProgressStore(),
   verifier = createOperatorTrackScopeVerificationService(), fingerprintTrackFile = fingerprintOperatorTrackFile,
   mediaInspectionService = createMediaInspectionService() } = {}) {
@@ -31,12 +36,13 @@ export function createOperatorTrackDeliveryRecoveryService({ store = createOpera
       throwIfMediaCancelled(signal);
       const file = files.find(entry => entry.fileId === operation.fileId);
       if (!file || file.libraryTarget?.path !== operation.libraryPath || !isDeepStrictEqual(file.delivery, operation.delivery)) throw refuseOperatorTrackFiles();
-      const before = await fingerprintTrackFile(operation.libraryPath, { libraryRoot: file.delivery.libraryRoot });
+      const readEvidence = () => fingerprintTrackFile(operation.libraryPath, { libraryRoot: file.delivery.libraryRoot }).catch(refuseMissingFile);
+      const before = await readEvidence();
       if (!isDeepStrictEqual(before, operation.trackFileEvidence)) throw refuseOperatorTrackFiles();
       assertOperatorTrackMedia({ track: operation.verifiedTrack, releaseMbid: selection.releaseMbid,
         inspection: await mediaInspectionService.inspectSourceFile({ sourcePath: operation.libraryPath, ...(signal ? { signal } : {}) }) });
       throwIfMediaCancelled(signal);
-      if (!isDeepStrictEqual(before, await fingerprintTrackFile(operation.libraryPath, { libraryRoot: file.delivery.libraryRoot }))) throw refuseOperatorTrackFiles();
+      if (!isDeepStrictEqual(before, await readEvidence())) throw refuseOperatorTrackFiles();
       result.set(operation.fileId, operation);
     }
     throwIfMediaCancelled(signal);

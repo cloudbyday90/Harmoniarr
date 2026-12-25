@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { createImportCandidateExecutionWorker } from '../../src/server/import-candidates/import-candidate-execution-worker.js';
+import { refuseOperatorTrackFiles } from '../../src/server/metadata/operator-track-file-policy.js';
 import { createExecutionWorkerHarness, executionCandidate } from '../../testing/server/import-execution-worker-harness.js';
 import { captureRecoveryObservation } from '../../src/server/import-candidates/music-queue-recovery-policy.js';
 import { createDownloadAttempt, evaluateDownloadReceipt } from '../../src/server/slskd/slskd-download-attempt-policy.js';
@@ -283,4 +284,38 @@ test('an automatic choice that stops before anything is sent is given back for t
     assert.equal(reopenImportCandidate.mock.callCount(), released, label);
     if (released) assert.equal(reopenImportCandidate.mock.calls[0].arguments[0].importCandidateId, 'candidate-1');
   }
+});
+
+test('a song download that no longer passes its checks stops only itself', async (t) => {
+  const message = 'This song download cannot start yet. The song, its files or the people it is for have changed since it was chosen.';
+  for (const [triggerSource, released] of [['manual', 0], ['auto_selection', 1]]) {
+    const reopenImportCandidate = t.mock.fn(async () => null);
+    const refused = executionCandidate({ id: 'refused', executionStatus: { code: 'blocked', message } });
+    const harness = createExecutionWorkerHarness(t, { candidates: [refused, executionCandidate()], workerOverrides: {
+      beginPreparation: async ({ importCandidateId }) => {
+        if (importCandidateId === 'refused') throw refuseOperatorTrackFiles();
+        return { tracked: false, allowPreparation: true };
+      },
+      markDispatchPossible: async () => {}, refusePreparation: async () => true, reopenImportCandidate } });
+    await harness.run({ triggerSource });
+    const summary = assertCompleted(harness);
+    assert.equal(summary.blockedCount, 1);
+    assert.equal(summary.queuedCount, 1);
+    assert.equal(harness.items.get('refused').itemStatus, 'blocked');
+    assert.equal(harness.items.get('refused').statusMessage, message);
+    assert.equal(harness.items.get('candidate-1').itemStatus, 'queued');
+    assert.equal(reopenImportCandidate.mock.callCount(), released, triggerSource);
+  }
+});
+
+test('a refused song download with an earlier unfinished preparation is left for the review of that preparation', async (t) => {
+  const candidate = executionCandidate();
+  const item = checkpoint(candidate, { attempt: false });
+  item.itemStatus = 'ready'; item.planningSnapshot.execution.handoff.state = 'preparing';
+  const harness = createExecutionWorkerHarness(t, { candidates: [candidate], existingItems: [item], workerOverrides: {
+    beginPreparation: async () => { throw refuseOperatorTrackFiles(); }, markDispatchPossible: async () => {}, refusePreparation: async () => true } });
+  await harness.run();
+  assert.ok(harness.marks.failed);
+  assert.equal(harness.items.get(candidate.id).planningSnapshot.execution.handoff.state, 'preparing');
+  assert.equal(harness.items.get(candidate.id).itemStatus, 'ready');
 });

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createImportCandidateSelectionSummaryService } from '../../src/server/import-candidates/import-candidate-selection-summary-service.js';
+import { refuseOperatorTrackFiles } from '../../src/server/metadata/operator-track-file-policy.js';
 
 test('buildSelectedImportCandidateSummary resolves planning readiness over persisted selected candidates', async () => {
   const listImportCandidates = async (filters) => ({
@@ -138,4 +139,27 @@ test('buildSelectedImportCandidateSummary scopes a targeted execution summary to
     requestedForUserId: null,
     status: 'selected',
   }]);
+});
+
+test('a song download that no longer passes its checks is blocked without hiding the other selected matches', async () => {
+  const candidates = ['refused', 'fine'].map((id) => ({ fileCount: 2, folderPath: id, id, lockedFileCount: 0,
+    sourceProvider: 'slskd', sourceSearchId: `search-${id}`, totalSizeBytes: 1024, username: `${id}-user` }));
+  const buildService = (error) => createImportCandidateSelectionSummaryService({
+    listImportCandidates: async () => ({ candidates, pagination: { limit: 25, offset: 0, total: 2 } }),
+    previewImportCandidate: async ({ importCandidateId }) => {
+      if (importCandidateId === 'refused') throw error;
+      return { validation: { blockers: [], canPreview: true, warnings: [] } };
+    },
+  });
+
+  const summary = await buildService(refuseOperatorTrackFiles()).buildSelectedImportCandidateSummary();
+
+  assert.deepEqual(summary.counts, { blocked: 1, ready: 1, readyWithWarnings: 0, totalSelected: 2 });
+  assert.deepEqual(summary.selectedCandidates[0].executionStatus, { code: 'blocked',
+    message: 'This song download cannot start yet. The song, its files or the people it is for have changed since it was chosen.' });
+  assert.equal(summary.selectedCandidates[0].planning.canPreview, false);
+  assert.equal(summary.selectedCandidates[1].executionStatus.code, 'ready');
+
+  const other = new Error('Database unavailable');
+  await assert.rejects(buildService(other).buildSelectedImportCandidateSummary(), other);
 });

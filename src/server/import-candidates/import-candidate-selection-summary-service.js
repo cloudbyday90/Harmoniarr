@@ -18,7 +18,9 @@
 
 import {
   buildStageCandidateBase,
+  isSongDownloadRefusal,
   normalizeStageSummaryLimit,
+  SONG_DOWNLOAD_NOT_STARTED_MESSAGE,
 } from './import-candidate-stage-summary.js';
 import { buildImportCandidateVisibilityFilter } from './import-candidate-visibility.js';
 
@@ -40,6 +42,17 @@ function createEmptySelectedSummary(limit) {
     summary: {
       message: 'No candidates are selected for the next execution stage yet.',
       status: 'empty',
+    },
+  };
+}
+
+function buildRefusedPreview(error) {
+  if (!isSongDownloadRefusal(error)) throw error;
+  return {
+    validation: {
+      blockers: [{ code: error.code, message: SONG_DOWNLOAD_NOT_STARTED_MESSAGE }],
+      canPreview: false,
+      warnings: [],
     },
   };
 }
@@ -128,7 +141,7 @@ export function createImportCandidateSelectionSummaryService({
     }
 
     const selectedCandidates = await Promise.all(selectedQueue.candidates.map(async (candidate) => {
-      const preview = await previewImportCandidate({ importCandidateId: candidate.id });
+      const preview = await previewImportCandidate({ importCandidateId: candidate.id }).catch(buildRefusedPreview);
       const executionStatus = resolveExecutionStatus(preview);
 
       return {
