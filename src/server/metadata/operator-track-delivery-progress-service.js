@@ -10,7 +10,7 @@ import { createDatabaseTransactionRunner } from '../database-transaction-service
 import { isCurrentJobLeaseAcquisition, normalizeExpectedJobLease } from '../job-lease-policy.js';
 import { createOperatorTrackDeliveryProgressStore } from './operator-track-delivery-progress-store.js';
 import { createOperatorTrackScopeVerificationService } from './operator-track-scope-verification-service.js';
-import { captureTrackDeliveryOperation, captureTrackDeliveryPlans, readTrackDeliveryProgress } from './operator-track-delivery-progress-policy.js';
+import { captureTrackDeliveryOperation, captureTrackDeliveryPlans, readTrackDeliveryProgress, startedInPersonalFolders } from './operator-track-delivery-progress-policy.js';
 import { assertOperatorTrackMedia, refuseOperatorTrackFiles } from './operator-track-file-policy.js';
 import { fingerprintOperatorTrackFile } from './operator-track-file-evidence-service.js';
 import { createMediaInspectionService } from '../media/media-inspection-service.js';
@@ -62,8 +62,9 @@ export function createOperatorTrackDeliveryProgressService({ getPoolFn = getPool
         await verifier.assertCandidateCurrent(candidate, { queryable, applyPreview: accepted.applyPreview });
       };
       await assertCurrent();
-      const files = readTrackDeliveryProgress(candidate, selection);
       const plans = captureTrackDeliveryPlans(accepted.applyPreview.files);
+      const recorded = readTrackDeliveryProgress(candidate, selection);
+      const files = startedInPersonalFolders(candidate, plans) ? [] : recorded;
       if (files.length && !isDeepStrictEqual(candidate.normalizedPayload.operatorTrackDeliveryProgress.plans, plans)) throw refuseOperatorTrackFiles();
       const file = accepted.operation;
       readTrackDeliveryProgress({ normalizedPayload: { operatorTrackDeliveryProgress: { version: 1, participants: selection.participants, plans, files: [file] } } }, selection);

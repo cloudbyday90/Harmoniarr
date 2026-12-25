@@ -6,8 +6,8 @@
  */
 import assert from 'node:assert/strict';
 import { after, before, suite, test } from 'node:test';
-import { readFile, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { createPostgresIntegrationRuntime } from '../../testing/postgres-integration-runtime.js';
 import { withIntegrationApp } from '../../testing/integration/app-runtime.js';
 import { resolveIntegrationTestRuntimeConfig } from '../../testing/integration/runtime-config.js';
@@ -55,12 +55,8 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       const setMusicRoot = value => c.pool.query("UPDATE app_settings SET setting_value=$1::jsonb WHERE namespace='paths' AND setting_key='music'", [JSON.stringify(value)]);
       const originalRoot = (await c.pool.query("SELECT setting_value FROM app_settings WHERE namespace='paths' AND setting_key='music'")).rows[0].setting_value;
       const setProgress = value => c.pool.query("UPDATE import_candidates SET normalized_payload=jsonb_set(normalized_payload,'{operatorTrackDeliveryProgress}',$2::jsonb) WHERE id=$1", [c.candidateId, JSON.stringify(value)]);
-      // Delivery started before the upgrade, when each person still had their own folder.
-      const inPersonalFolder = file => ({ ...file, libraryPath: file.libraryPath.replace(file.delivery.libraryRoot, `${file.delivery.libraryRoot}/users/old`),
-        delivery: { ...file.delivery, libraryRoot: `${file.delivery.libraryRoot}/users/old` } });
-      for (const change of ['root', 'personal_folder', 'disabled', 'consent', 'catalog', 'checkpoint']) {
+      for (const change of ['root', 'disabled', 'consent', 'catalog', 'checkpoint']) {
         if (change === 'root') await setMusicRoot('/moved-library');
-        if (change === 'personal_folder') await setProgress({ ...progress, plans: progress.plans.map(inPersonalFolder), files: progress.files.map(inPersonalFolder) });
         if (change === 'disabled') await c.pool.query('UPDATE app_users SET is_disabled=TRUE WHERE id=$1', [owner]);
         if (change === 'consent') await c.pool.query('UPDATE operator_track_override SET is_desired=FALSE WHERE app_user_id=$1', [owner]);
         if (change === 'catalog') await c.pool.query("UPDATE metadata_tracks SET title='Changed catalog' WHERE id=$1", [progress.files[0].verifiedTrack.metadataTrackId]);
@@ -70,7 +66,7 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
         if (change === 'disabled') await c.pool.query('UPDATE app_users SET is_disabled=FALSE WHERE id=$1', [owner]);
         if (change === 'consent') await c.pool.query('UPDATE operator_track_override SET is_desired=TRUE WHERE app_user_id=$1', [owner]);
         if (change === 'catalog') await c.pool.query('UPDATE metadata_tracks SET title=$2 WHERE id=$1', [progress.files[0].verifiedTrack.metadataTrackId, progress.files[0].verifiedTrack.title]);
-        if (['checkpoint', 'personal_folder'].includes(change)) await setProgress(progress);
+        if (change === 'checkpoint') await setProgress(progress);
       }
       await c.pool.query(`CREATE FUNCTION reject_track_source_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF NEW.event_type='operator_track_source_retired' THEN RAISE EXCEPTION 'Controlled required source event'; END IF; RETURN NEW; END $$;
@@ -119,6 +115,39 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       }
       await wanted.reconcileWantedReleases();
       assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_request_events WHERE event_type='operator_track_source_reopened'")).rows[0].count, 1);
+    } }));
+  test('a delivery that was half done in personal folders before the upgrade finishes in the shared folder', {
+    timeout: config.scenarioTimeoutMs,
+  }, async () => withIntegrationApp({ config, withPostgresIntegrationRuntimeFn: ({ run, phaseObserver }) => postgres.runIsolatedDatabase(run, { phaseObserver }),
+    run: async ({ workspaceDir }) => {
+      const c = await seedTrackDeliveryRecoveryFixture(workspaceDir);
+      const [first, second] = (await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId })).files;
+      const filesystem = createMediaFilesystemService();
+      await runTrackDeliveryApply(c, createImportCandidateApplyOperationService({ mediaInspectionService: c.inspection,
+        mediaFilesystemService: { ...filesystem, applyExclusiveFileMutationPlan: async plan => {
+          if (plan.destinationPath === second.libraryTarget.path) throw new Error('Controlled second copy failure');
+          return filesystem.applyExclusiveFileMutationPlan(plan);
+        } } }));
+      const { operatorTrackDeliveryProgress: progress } = (await c.candidates.getImportCandidate({ importCandidateId: c.candidateId })).normalizedPayload;
+      const inPersonalFolder = file => {
+        const libraryRoot = `${file.delivery.libraryRoot}/users/household/${file.delivery.ownerId}`;
+        return { ...file, libraryPath: file.libraryPath.replace(file.delivery.libraryRoot, libraryRoot), delivery: { ...file.delivery, libraryRoot } };
+      };
+      const old = { ...progress, plans: progress.plans.map(inPersonalFolder), files: progress.files.map(inPersonalFolder) };
+      assert.equal(old.files.length, 1);
+      const oldPath = old.files[0].libraryPath;
+      await mkdir(dirname(oldPath), { recursive: true }); await rename(first.libraryTarget.path, oldPath);
+      const oldBytes = await readFile(oldPath);
+      await c.pool.query("UPDATE import_candidates SET normalized_payload=jsonb_set(normalized_payload,'{operatorTrackDeliveryProgress}',$2::jsonb) WHERE id=$1", [c.candidateId, JSON.stringify(old)]);
+
+      assert.equal((await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId })).counts.readyCount, 2);
+      const { item } = await runTrackDeliveryApply(c, createImportCandidateApplyOperationService({ mediaInspectionService: c.inspection }));
+      assert.equal(item.itemStatus, 'applied');
+      const applied = await c.candidates.getImportCandidate({ importCandidateId: c.candidateId });
+      assert.deepEqual(applied.normalizedPayload.operatorTrackFulfillment.receipts.map(receipt => receipt.ownerId).sort(), [first, second].map(file => file.delivery.ownerId).sort());
+      for (const file of [first, second]) assert.equal((await stat(file.libraryTarget.path)).isFile(), true);
+      assert.deepEqual(await readFile(oldPath), oldBytes, 'The copy in the old folder is left alone');
+      assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_requests WHERE request_state='already_exists'")).rows[0].count, 2);
     } }));
   test('expiry during a required delivery event rolls back its checkpoint and leaves an unrecorded copy under review', {
     timeout: config.scenarioTimeoutMs,

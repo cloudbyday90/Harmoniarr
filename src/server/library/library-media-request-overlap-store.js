@@ -7,13 +7,13 @@
  */
 
 // Requests for selected tracks only never stand in for the whole album.
-const wantsFullAlbum = `COALESCE(media_requests.evidence #>> '{operatorArtistReconciliation,operatorTrackScope,mode}', 'release') = 'release'
+export const wantsFullAlbum = `COALESCE(media_requests.evidence #>> '{operatorArtistReconciliation,operatorTrackScope,mode}', 'release') = 'release'
   AND (media_requests.evidence #> '{operatorArtistReconciliation,operatorTrackScope}') IS DISTINCT FROM 'null'::jsonb`;
 
 // Older requests were matched by similar text and can point at a different
 // album than the one that was asked for. Their release ID exposes that, or
 // their title when they have no ID. Another edition of the album is fine.
-const isAttachedToItsAlbum = `COALESCE(CASE WHEN media_requests.musicbrainz_release_id IS NULL
+export const isAttachedToItsAlbum = `COALESCE(CASE WHEN media_requests.musicbrainz_release_id IS NULL
   THEN lower(trim(media_requests.release_title)) IN (lower(trim(metadata_releases.title)),
     (SELECT lower(trim(album.title)) FROM metadata_release_groups AS album WHERE album.id = metadata_releases.metadata_release_group_id))
   ELSE lower(media_requests.musicbrainz_release_id) = metadata_releases.musicbrainz_release_id::text

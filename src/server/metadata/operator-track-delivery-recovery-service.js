@@ -10,7 +10,7 @@ import { createOperatorTrackDeliveryProgressStore } from './operator-track-deliv
 import { createOperatorTrackScopeVerificationService } from './operator-track-scope-verification-service.js';
 import { fingerprintOperatorTrackFile } from './operator-track-file-evidence-service.js';
 import { assertOperatorTrackMedia, refuseOperatorTrackFiles } from './operator-track-file-policy.js';
-import { captureTrackDeliveryPlans, readTrackDeliveryProgress } from './operator-track-delivery-progress-policy.js';
+import { captureTrackDeliveryPlans, readTrackDeliveryProgress, startedInPersonalFolders } from './operator-track-delivery-progress-policy.js';
 import { createMediaInspectionService } from '../media/media-inspection-service.js';
 
 export function createOperatorTrackDeliveryRecoveryService({ store = createOperatorTrackDeliveryProgressStore(),
@@ -24,7 +24,9 @@ export function createOperatorTrackDeliveryRecoveryService({ store = createOpera
     if (candidate.status !== 'import_pending') throw refuseOperatorTrackFiles();
     selection ??= await verifier.assertCandidateCurrent(candidate, { queryable });
     const deliveries = readTrackDeliveryProgress(candidate, selection); const result = new Map();
-    if (!isDeepStrictEqual(candidate.normalizedPayload.operatorTrackDeliveryProgress.plans, captureTrackDeliveryPlans(files))) throw refuseOperatorTrackFiles();
+    const plans = captureTrackDeliveryPlans(files);
+    if (startedInPersonalFolders(candidate, plans)) return result;
+    if (!isDeepStrictEqual(candidate.normalizedPayload.operatorTrackDeliveryProgress.plans, plans)) throw refuseOperatorTrackFiles();
     for (const operation of deliveries) {
       throwIfMediaCancelled(signal);
       const file = files.find(entry => entry.fileId === operation.fileId);

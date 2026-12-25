@@ -42,11 +42,11 @@ async function seedAlbum(pool, title) {
   return { editions, id: album.rows[0].id, mbid: albumMbid, title };
 }
 
-async function addRequest(pool, { album, by, edition = 0, kind = 'release', recipient = by, state = 'needs_fetch' }) {
+async function addRequest(pool, { album, askedMbid = null, by, edition = 0, evidence = {}, kind = 'release', recipient = by, state = 'needs_fetch' }) {
   await pool.query(`INSERT INTO media_requests (requested_by_user_id, requested_for_user_id, request_kind, request_state,
-      artist_name, release_title, track_title, normalized_query, musicbrainz_release_id, matched_metadata_release_id, matched_metadata_release_group_id)
-    VALUES ($1, $2, $3, $4, 'Link Artist', $5, $6, 'Link Artist', $7, $8, $9)`,
-  [by, recipient, kind, state, album.title, kind === 'track' ? 'One Song' : null, album.editions[edition].mbid, album.editions[edition].id, album.id]);
+      artist_name, release_title, track_title, normalized_query, musicbrainz_release_id, matched_metadata_release_id, matched_metadata_release_group_id, evidence)
+    VALUES ($1, $2, $3, $4, 'Link Artist', $5, $6, 'Link Artist', $7, $8, $9, $10)`,
+  [by, recipient, kind, state, album.title, kind === 'track' ? 'One Song' : null, askedMbid ?? album.editions[edition].mbid, album.editions[edition].id, album.id, evidence]);
 }
 
 /** Three songs: one in the library, one whose file was deleted, and one with an unsure match. */
@@ -110,6 +110,10 @@ suite('integration who asked for an album', () => {
       await addRequest(pool, { album, by: carol.id, state: 'cancelled' });
       await addRequest(pool, { album, by: dave.id, kind: 'track' });
       await addRequest(pool, { album: other, by: carol.id });
+      // Following an artist for chosen songs only, and an old request that was matched to the wrong album.
+      await addRequest(pool, { album: other, by: dave.id, evidence: { operatorArtistReconciliation: { operatorTrackScope: { mode: 'tracks' } } } });
+      await addRequest(pool, { album: other, askedMbid: album.editions[0].mbid, by: alice.id });
+      await addRequest(pool, { album: other, by: bob.id, evidence: { operatorArtistReconciliation: { operatorTrackScope: { mode: 'release' } } } });
 
       const view = async (client, { mbid }) => {
         const { payload, response } = await client.requestJson(`/api/v1/metadata/musicbrainz/release-groups/${mbid}/tracklist`);
@@ -121,7 +125,7 @@ suite('integration who asked for an album', () => {
       const adminView = await view(admin, album);
       assert.deepEqual(adminView.requesters, ['alice', 'bob']);
       assert.equal(adminView.requestState, null, 'Asking for someone else is not asking for yourself');
-      assert.deepEqual((await view(admin, other)).requesters, ['carol']);
+      assert.deepEqual((await view(admin, other)).requesters, ['bob', 'carol']);
 
       const aliceView = await view(alice.client, album);
       assert.equal(aliceView.requestState.status, 'already_exists');
@@ -131,6 +135,8 @@ suite('integration who asked for an album', () => {
       assert.equal(carolView.requestState, null, 'A cancelled request no longer counts');
       const operatorView = await view(dave.client, album);
       assert.equal(operatorView.requestState, null, 'One song is not the album');
+      assert.equal((await view(dave.client, other)).requestState, null, 'Chosen songs are not the album');
+      assert.equal((await view(alice.client, other)).requestState, null, 'She asked for another album');
       for (const body of [aliceView, bobView, carolView, operatorView]) assert.equal(Object.hasOwn(body, 'requesters'), false);
     });
   });

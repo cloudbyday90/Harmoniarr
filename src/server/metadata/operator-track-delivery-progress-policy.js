@@ -40,6 +40,18 @@ export function captureTrackDeliveryPlans(files) {
     delivery: file.delivery })).sort((a, b) => a.fileId.localeCompare(b.fileId)));
 }
 
+/**
+ * Each person once had their own folder under <music>/users. A delivery that was
+ * half done there starts again in the shared folder; its downloads are still kept.
+ */
+export function startedInPersonalFolders(candidate, plans) {
+  const started = candidate?.normalizedPayload?.operatorTrackDeliveryProgress?.plans ?? [];
+  return started.length > 0 && started.every(old => {
+    const root = plans.find(plan => plan.fileId === old.fileId)?.delivery?.libraryRoot;
+    return Boolean(root) && old.delivery.libraryRoot.startsWith(`${root}/users/`);
+  });
+}
+
 export function captureTrackDeliveryOperation(operation) {
   return structuredClone({ fileId: operation.fileId, filename: operation.filename, libraryPath: operation.libraryPath,
     status: operation.status, delivery: operation.delivery, verifiedTrack: operation.verifiedTrack,

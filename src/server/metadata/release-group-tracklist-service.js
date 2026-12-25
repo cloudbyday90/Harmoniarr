@@ -17,6 +17,7 @@
  */
 
 import { getPool } from '../database.js';
+import { isAttachedToItsAlbum, wantsFullAlbum } from '../library/library-media-request-overlap-store.js';
 import {
   getMetadataReleaseGroupByMusicBrainzReleaseGroupId,
   listReleasesWithCanonicalByReleaseGroupId,
@@ -139,10 +140,14 @@ async function getOwnedRecordingIds(releaseId, pool) {
   return new Set(rows.map((r) => r.metadata_recording_id).filter(Boolean));
 }
 
-// Any edition counts as the album; a request for one song does not.
-const asksForAlbum = `media_requests.matched_metadata_release_group_id = $1
+// Any edition counts as the album; a request for chosen songs, or for another album, does not.
+const albumRequests = `media_requests
+      LEFT JOIN metadata_releases ON metadata_releases.id = media_requests.matched_metadata_release_id
+      WHERE media_requests.matched_metadata_release_group_id = $1
         AND media_requests.request_kind = 'release'
-        AND media_requests.request_state NOT IN ('cancelled', 'failed')`;
+        AND media_requests.request_state NOT IN ('cancelled', 'failed')
+        AND ${wantsFullAlbum}
+        AND (metadata_releases.id IS NULL OR ${isAttachedToItsAlbum})`;
 
 /** Returns the viewer's own latest request for the album, whoever made it for them. */
 async function getRequestState(releaseGroupId, sessionUserId, pool) {
@@ -150,11 +155,10 @@ async function getRequestState(releaseGroupId, sessionUserId, pool) {
 
   const { rows } = await pool.query(
     `
-      SELECT id, request_state, created_at
-      FROM media_requests
-      WHERE ${asksForAlbum}
+      SELECT media_requests.id, media_requests.request_state, media_requests.created_at
+      FROM ${albumRequests}
         AND media_requests.requested_for_user_id = $2
-      ORDER BY created_at DESC
+      ORDER BY media_requests.created_at DESC
       LIMIT 1
     `,
     [releaseGroupId, sessionUserId],
@@ -176,8 +180,7 @@ async function listRequesterNames(releaseGroupId, pool) {
       SELECT app_users.username
       FROM app_users
       WHERE EXISTS (
-        SELECT 1 FROM media_requests
-        WHERE ${asksForAlbum}
+        SELECT 1 FROM ${albumRequests}
         AND media_requests.requested_for_user_id = app_users.id
       )
       ORDER BY lower(app_users.username), app_users.username
