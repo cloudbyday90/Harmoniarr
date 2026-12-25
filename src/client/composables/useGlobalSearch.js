@@ -117,8 +117,9 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
 
   async function search(q) {
     const trimmed = q.trim();
+    // Rows found for the old words leave with them, so they cannot be picked by mistake.
+    results.value = { artists: [], releaseGroups: [], releases: [] };
     if (trimmed.length < MIN_CHARS) {
-      results.value = { artists: [], releaseGroups: [], releases: [] };
       errorMessage.value = '';
       loading.value = false;
       return;
@@ -146,6 +147,8 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
         releaseGroups: payload?.releaseGroups ?? [],
         releases: payload?.releases ?? [],
       };
+      // The rows moved, so a row picked while loading is no longer the one that was picked.
+      activeIndex.value = -1;
     } catch (err) {
       if (err.name === 'AbortError' || err?.code === 'request_aborted') {
         return;
@@ -224,15 +227,11 @@ export function useGlobalSearch({ router: injectedRouter } = {}) {
         await resolvedRouter.push(location);
         break;
       }
-      case 'releaseGroup': {
-        const rg = entry.item;
-        const location = buildArtistNavigateLocation({ id: rg.artistId, source: rg.source });
-        await resolvedRouter.push(location);
-        break;
-      }
+      case 'releaseGroup':
       case 'release': {
-        const release = entry.item;
-        const words = [getReleaseTitle(release), release.artistName ?? getReleaseArtistName(release)];
+        const album = entry.item;
+        // Search lists albums, so an edition is looked up by the name of its album.
+        const words = [album.releaseGroupTitle ?? getReleaseTitle(album), album.artistName ?? getReleaseArtistName(album)];
         await resolvedRouter.push({ name: 'search', query: { q: words.filter(Boolean).join(' ') } });
         break;
       }

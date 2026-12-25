@@ -110,6 +110,18 @@ test('createLibraryMediaRequestFulfillmentService promotes the most advanced lin
   });
 });
 
+test('a joined request never says whose request it joined', async () => {
+  const service = createLibraryMediaRequestFulfillmentService({
+    getMediaRequestById: async () => ({ id: 'request-0', requestedByUser: { id: 'user-ana', username: 'ana' } }),
+  });
+  const [enriched] = await service.enrichMediaRequests([
+    { id: 'request-1', linkedRequestId: 'request-0', requestKind: 'release', requestState: 'needs_fetch' },
+  ]);
+
+  assert.deepEqual(Object.keys(enriched.fulfillmentStatus).sort(), ['code', 'detail', 'label', 'occurredAt', 'tone']);
+  assert.doesNotMatch(JSON.stringify(enriched), /ana/u);
+});
+
 test('everyone who asked for an album follows its shared download, but not one that ended before they asked', async () => {
   const candidate = (id, status, updatedAt, scope = 'discoveryScope') => ({ id, status, updatedAt, normalizedPayload: { [scope]: { metadataReleaseId: 'edition-1' } } });
   const request = (overrides = {}) => ({ id: 'request-1', requestKind: 'release', requestState: 'needs_fetch', createdAt: '2026-12-24T12:00:00.000Z',

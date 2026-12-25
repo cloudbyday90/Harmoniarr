@@ -131,6 +131,8 @@ suite('Request failure and retry-state browser verification', () => {
       await linkedConfirmButton.press('Enter');
       await linkedDialog.waitFor({ state: 'hidden' });
       await releasesList.getByLabel('Status: Requested').waitFor();
+      await page.getByText(/^Requested Amber by /u).first().waitFor();
+      assert.equal(await page.getByText(/already requested/iu).count(), 0, 'Nobody learns that another person asked first');
       assert.equal(await releasesList.getByRole('button', { name: 'Request Amber' }).count(), 0);
 
       fixtureState = await readMetadataBrowserFixtureState(page);

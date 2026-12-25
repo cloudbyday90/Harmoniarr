@@ -281,7 +281,6 @@ export function createLibraryMediaRequestFulfillmentService({
   listExternalRequestProgressByIds = async () => [],
   listExternalRequestIntentsByIds = async () => [],
   listExternalRequestCollectionsByIds = async () => [],
-  getMediaRequestById = async () => null,
 } = {}) {
   async function enrichMediaRequests(mediaRequests) {
     const requests = Array.isArray(mediaRequests) ? mediaRequests : [];
@@ -332,16 +331,6 @@ export function createLibraryMediaRequestFulfillmentService({
       }
     }
 
-    const linkedRequestMap = new Map();
-    for (const linkedId of linkedRequestIds) {
-      if (!candidatesByRequestId.has(linkedId)) {
-        const primaryRequest = await getMediaRequestById({ mediaRequestId: linkedId });
-        if (primaryRequest) {
-          linkedRequestMap.set(linkedId, primaryRequest);
-        }
-      }
-    }
-
     return requests.map((request) => {
       const requestCandidates = candidatesByRequestId.get(normalizeMediaRequestId(request?.id)) ?? [];
       const directCandidates = request?.requestKind === 'external_url'
@@ -349,22 +338,12 @@ export function createLibraryMediaRequestFulfillmentService({
           && candidate.normalizedPayload?.requestOwnership?.sourceRequestedForUserId === request.requestedForUser.id)
         : requestCandidates;
 
-      let linked = false;
-      let linkedToUsername = null;
       let candidates = directCandidates;
 
       if (request?.requestKind !== 'external_url' && request?.linkedRequestId && directCandidates.length === 0) {
         const primaryCandidates = candidatesByRequestId.get(normalizeMediaRequestId(request.linkedRequestId)) ?? [];
         if (primaryCandidates.length > 0) {
           candidates = primaryCandidates;
-        }
-        linked = true;
-        const primary = linkedRequestMap.get(request.linkedRequestId);
-        if (primary?.requestedByUser?.username) {
-          linkedToUsername = primary.requestedByUser.username;
-        } else {
-          const linkedRequest = requests.find((r) => r?.id === request.linkedRequestId);
-          linkedToUsername = linkedRequest?.requestedByUser?.username ?? null;
         }
       }
 
@@ -388,11 +367,6 @@ export function createLibraryMediaRequestFulfillmentService({
           request, intents: requestIntents, candidates,
         }) ?? preparationStatus ?? buildMediaRequestFulfillmentStatus({ importCandidates: candidates, request })),
       };
-
-      if (linked) {
-        fulfillmentStatus.linked = true;
-        fulfillmentStatus.linkedToUsername = linkedToUsername;
-      }
 
       return {
         ...request,

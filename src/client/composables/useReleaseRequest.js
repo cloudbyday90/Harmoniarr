@@ -79,12 +79,10 @@ export function useReleaseRequest({
       const result = await submitRequest(payload);
       requested.value.set(entry.key, entry);
       if (showToasts && getCurrentUserId() === entry.actorUserId) {
-        const linked = result?.mediaRequest?.linked ?? result?.linked ?? false;
+        // A joined request says nothing different: nobody learns that another person asked first.
         const outcome = describeMediaRequestOutcome(result?.mediaRequest, entry.actorUserId);
         if (outcome) {
           toast.info(outcome);
-        } else if (linked) {
-          toast.info(`Someone already requested ${payload.releaseTitle} by ${payload.artistName} — the selected recipient has been added to the queue.`);
         } else {
           toast.success(`Requested ${payload.releaseTitle} by ${payload.artistName}.`);
         }

@@ -385,7 +385,7 @@ test('useReleaseRequest marks only the selected recipient requested', async (t) 
   assert.equal(state.requestedIds.value.size, 0);
 });
 
-test('useReleaseRequest requestRelease shows info toast when response indicates linked request', async (t) => {
+test('joining a request another person made says the same as any other request', async (t) => {
   const submitRequest = t.mock.fn(async () => ({
     ok: true,
     mediaRequest: { id: 'req-linked', linked: true },
@@ -395,9 +395,8 @@ test('useReleaseRequest requestRelease shows info toast when response indicates 
 
   await requestRelease(makeRelease({ title: 'Discovery', artistCredit: 'Daft Punk' }));
 
-  assert.equal(toast.info.mock.callCount(), 1);
-  assert.equal(toast.success.mock.callCount(), 0);
-  assert.match(toast.info.mock.calls[0].arguments[0], /already requested/);
+  assert.equal(toast.info.mock.callCount(), 0);
+  assert.deepEqual(toast.success.mock.calls.map((call) => call.arguments[0]), ['Requested Discovery by Daft Punk.']);
 });
 
 test('useReleaseRequest requestRelease shows success toast when response is not linked', async (t) => {

@@ -246,6 +246,58 @@ test('typing again forgets the picked result, so Enter searches for the new word
   assert.deepEqual(push.mock.calls[0].arguments, [{ name: 'search', query: { q: 'the bends' } }]);
 });
 
+test('picking an album searches for its title and artist', async (t) => {
+  const push = t.mock.fn(async () => {});
+  const { navigateToResult } = setupComposable({ router: { push } });
+
+  await navigateToResult({ type: 'releaseGroup', item: {
+    artistId: 'a1', artistName: 'Radiohead', id: 'rg1', source: { musicbrainzReleaseGroupId: 'group-1' }, title: 'The Bends',
+  } });
+
+  assert.deepEqual(push.mock.calls.map((call) => call.arguments), [[{ name: 'search', query: { q: 'The Bends Radiohead' } }]]);
+});
+
+test('picking an edition searches for its album, not for the edition\'s own title', async (t) => {
+  const push = t.mock.fn(async () => {});
+  const { navigateToResult } = setupComposable({ router: { push } });
+
+  await navigateToResult({ type: 'release', item: {
+    artistName: 'Radiohead', id: 'r1', releaseGroupTitle: 'The Bends', title: 'The Bends (Collector\'s Edition)',
+  } });
+
+  assert.equal(push.mock.calls[0].arguments[0].query.q, 'The Bends Radiohead');
+});
+
+test('results that arrive after an arrow key do not change what Enter opens', async (t) => {
+  let answer;
+  globalThis.fetch = () => new Promise((resolve) => { answer = resolve; });
+  const push = t.mock.fn(async () => {});
+  const { handleEnter, handleKeydown, query, searchImmediate, selectActive } = setupComposable({ router: { push } });
+
+  query.value = 'the bends';
+  const searching = searchImmediate(query.value);
+  handleKeydown({ key: 'ArrowDown', preventDefault: () => {} });
+  assert.equal(selectActive().type, 'searchAll');
+  answer(defaultJsonResponse({ artists: [{ id: 'a1', name: 'Artist', source: {} }] }));
+  await searching;
+  handleEnter();
+
+  assert.deepEqual(push.mock.calls.map((call) => call.arguments), [[{ name: 'search', query: { q: 'the bends' } }]]);
+});
+
+test('results for the old words cannot be picked while the new words are searched', async () => {
+  mockFetch({ artists: [{ id: 'a1', name: 'Artist', source: {} }] });
+  const { flatResults, query, searchImmediate } = setupComposable();
+  query.value = 'the';
+  await searchImmediate(query.value);
+
+  globalThis.fetch = () => new Promise(() => {});
+  query.value = 'the bends';
+  searchImmediate(query.value);
+
+  assert.deepEqual(flatResults.value.items.map((entry) => entry.type), ['searchAll']);
+});
+
 test('picking an edition searches for its title and artist', async (t) => {
   const push = t.mock.fn(async () => {});
   const { navigateToResult } = setupComposable({ router: { push } });

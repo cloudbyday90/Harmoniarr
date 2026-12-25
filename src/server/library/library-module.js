@@ -184,7 +184,6 @@ export function createLibraryModule({
     listExternalRequestProgressByIds: libraryExternalRequestProgressStore.listExternalRequestProgressByIds,
     listImportCandidatesByMetadataReleaseIds: importCandidateService?.listImportCandidatesByMetadataReleaseIds,
     listImportCandidatesBySourceMediaRequestIds: importCandidateService?.listImportCandidatesBySourceMediaRequestIds,
-    getMediaRequestById: libraryMediaRequestStore.getMediaRequestById,
   }),
   libraryAlbumStatusService = createLibraryAlbumStatusService({
     mediaRequestFulfillmentService: libraryMediaRequestFulfillmentService,

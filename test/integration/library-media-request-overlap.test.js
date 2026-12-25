@@ -175,6 +175,10 @@ suite('integration one download per requested album', () => {
     const first = await submit(ana.client, draft({ musicbrainzReleaseId: musicBrainz.album.standard }));
     const second = await submit(ben.client, draft({ musicbrainzReleaseId: musicBrainz.album.deluxe }));
     assert.equal(second.payload.mediaRequest.linked, true);
+    assert.equal(second.payload.mediaRequest.linkedMessage, undefined);
+    const mine = await ben.client.requestJson(path);
+    assert.equal(mine.payload.mediaRequests.length, 1);
+    assert.doesNotMatch(JSON.stringify(mine.payload.mediaRequests), /"ana"/u);
     let rows = await requestRows(pool);
     assert.deepEqual(rows.map((row) => row.edition), [musicBrainz.album.standard, musicBrainz.album.standard]);
     assert.equal(rows[1].linked_request_id, rows[0].id);

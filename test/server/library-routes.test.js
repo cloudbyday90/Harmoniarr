@@ -347,6 +347,23 @@ test('library organize apply route requires admin csrf and starts queued organiz
   });
 });
 
+test('a request that joins another person\'s download does not mention anyone else', async (t) => {
+  const createMediaRequest = t.mock.fn(async () => ({ id: 'request-2', linked: true, requestState: 'needs_fetch' }));
+  const app = createLibraryRouteTestApp({ createMediaRequest });
+
+  await withServer(app, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/library/media-requests`, {
+      body: JSON.stringify({ artistName: 'Radiohead', releaseTitle: 'The Bends' }),
+      headers: { 'content-type': 'application/json' },
+      method: 'POST',
+    });
+    const payload = await response.json();
+
+    assert.equal(response.status, 201);
+    assert.deepEqual(payload.mediaRequest, { id: 'request-2', linked: true, requestState: 'needs_fetch' });
+  });
+});
+
 test('media request list route allows admins to read all requests', async (t) => {
   const requireSession = t.mock.fn(async () => ({ appUserId: 'admin-1', csrfToken: 'csrf-admin', user: { role: 'admin' } }));
   const listMediaRequests = t.mock.fn(async () => ({ mediaRequests: [{ id: 'request-2' }], totalCount: 1 }));

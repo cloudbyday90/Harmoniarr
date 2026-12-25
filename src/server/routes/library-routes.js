@@ -306,17 +306,12 @@ export function registerLibraryRoutes(app, {
       requestMetadata: getRequestMetadata(request),
     });
 
-    const linked = mediaRequest.linked ?? false;
     const fanOut = mediaRequest.fanOut ?? null;
     const responseBody = { ...mediaRequest };
     delete responseBody.fanOut;
 
     if (fanOut?.alreadyRequested && mediaRequest.alreadyRequested) {
       responseBody.fanOutMessage = 'Everyone selected already had this request.';
-    }
-
-    if (linked) {
-      responseBody.linkedMessage = 'Someone has already requested this — you\'ve been added to the queue.';
     }
 
     if (fanOut && fanOut.childCount > 0) {
