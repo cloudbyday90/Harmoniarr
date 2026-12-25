@@ -1449,6 +1449,19 @@ test('release radar route rejects unauthenticated requests', async (t) => {
   });
 });
 
+test('album statuses are looked up for the signed-in person, whatever their role', async (t) => {
+  const buildAlbumStatuses = t.mock.fn(async () => ({ 'rg-1': 'requested' }));
+  const requireSession = async () => ({ appUserId: 'admin-1', csrfToken: 'csrf-1', user: { role: 'admin' } });
+
+  await withServer(createLibraryRouteTestApp({ buildAlbumStatuses, requireSession }), async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/v1/library/album-statuses?releaseGroupIds=rg-1,rg-2&appUserId=someone-else`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, statuses: { 'rg-1': 'requested' } });
+    assert.deepEqual(buildAlbumStatuses.mock.calls[0].arguments, [{ appUserId: 'admin-1', releaseGroupIds: ['rg-1', 'rg-2'] }]);
+    assert.equal((await fetch(`${baseUrl}/api/v1/library/album-statuses`)).status, 200);
+  });
+});
+
 test('release radar route forwards recentDays, upcomingDays, and limit query params to buildReleaseRadar', async (t) => {
   const buildReleaseRadar = t.mock.fn(async () => ({
     checkedAt: '2026-05-07T12:00:00.000Z',

@@ -17,7 +17,7 @@
  */
 
 import { getPool } from '../database.js';
-import { isAttachedToItsAlbum, wantsFullAlbum } from '../library/library-media-request-overlap-store.js';
+import { isAlbumRequest } from '../library/library-media-request-overlap-store.js';
 import {
   getMetadataReleaseGroupByMusicBrainzReleaseGroupId,
   listReleasesWithCanonicalByReleaseGroupId,
@@ -140,14 +140,10 @@ async function getOwnedRecordingIds(releaseId, pool) {
   return new Set(rows.map((r) => r.metadata_recording_id).filter(Boolean));
 }
 
-// Any edition counts as the album; a request for chosen songs, or for another album, does not.
 const albumRequests = `media_requests
       LEFT JOIN metadata_releases ON metadata_releases.id = media_requests.matched_metadata_release_id
       WHERE media_requests.matched_metadata_release_group_id = $1
-        AND media_requests.request_kind = 'release'
-        AND media_requests.request_state NOT IN ('cancelled', 'failed')
-        AND ${wantsFullAlbum}
-        AND (metadata_releases.id IS NULL OR ${isAttachedToItsAlbum})`;
+        AND ${isAlbumRequest}`;
 
 /** Returns the viewer's own latest request for the album, whoever made it for them. */
 async function getRequestState(releaseGroupId, sessionUserId, pool) {

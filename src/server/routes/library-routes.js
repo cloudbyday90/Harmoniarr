@@ -26,6 +26,7 @@ import { registerLibraryExternalRequestReviewRoutes } from './library-external-r
 const defaultRequestAuthDependencies = createRequestAuthDependencies();
 
 export function registerLibraryRoutes(app, {
+  buildAlbumStatuses,
   buildLibraryDiscoveryRunDetail,
   buildLibraryDiscoverySummary,
   buildLibraryFilterOptions,
@@ -209,6 +210,17 @@ export function registerLibraryRoutes(app, {
   app.get('/api/v1/library/wanted-summary', asyncRoute(async (request, response) => {
     const session = await requireSession(request);
     response.json(await buildLibraryWantedSummary({ appUserId: session.appUserId }));
+  }));
+
+  app.get('/api/v1/library/album-statuses', asyncRoute(async (request, response) => {
+    const session = await requireSession(request);
+    response.json({
+      ok: true,
+      statuses: await buildAlbumStatuses({
+        appUserId: session.appUserId,
+        releaseGroupIds: String(request.query.releaseGroupIds ?? '').split(','),
+      }),
+    });
   }));
 
   app.get('/api/v1/library/release-radar', asyncRoute(async (request, response) => {

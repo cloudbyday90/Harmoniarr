@@ -55,6 +55,7 @@ import { createLibraryEmbeddedArtworkService } from './library-embedded-artwork-
 import { createLibraryFileMatcherService } from './library-file-matcher-service.js';
 import { createLibraryFileMatchStore } from './library-file-match-store.js';
 import { createLibraryFileMatchService } from './library-file-match-service.js';
+import { createLibraryAlbumStatusService } from './library-album-status-service.js';
 import { createLibraryMediaRequestFulfillmentService } from './library-media-request-fulfillment-service.js';
 import { createLibraryExternalRequestCollectionReviewStore } from './library-external-request-collection-review-store.js';
 import { createLibraryExternalRequestCollectionReviewService } from './library-external-request-collection-review-service.js';
@@ -184,6 +185,11 @@ export function createLibraryModule({
     listImportCandidatesByMetadataReleaseIds: importCandidateService?.listImportCandidatesByMetadataReleaseIds,
     listImportCandidatesBySourceMediaRequestIds: importCandidateService?.listImportCandidatesBySourceMediaRequestIds,
     getMediaRequestById: libraryMediaRequestStore.getMediaRequestById,
+  }),
+  libraryAlbumStatusService = createLibraryAlbumStatusService({
+    mediaRequestFulfillmentService: libraryMediaRequestFulfillmentService,
+    mediaRequestStore: libraryMediaRequestStore,
+    releaseAvailabilityStore: libraryReleaseAvailabilityStore,
   }),
   libraryMediaRequestNotificationService = createLibraryMediaRequestNotificationService(),
   libraryMediaRequestPipelineService = null,
@@ -612,6 +618,7 @@ export function createLibraryModule({
     libraryProviderIngestExecutionWorker,
     libraryProviderIngestPlanningService,
     libraryProviderIngestRequestStore,
+    libraryAlbumStatusService,
     libraryReleaseAvailabilityStore,
     libraryRequestSearchStarter,
     libraryReconciliationSummaryService,
@@ -637,6 +644,7 @@ export function createLibraryModule({
     routeDependencies: {
       externalRequestCollectionReviewService,
       externalRequestReviewService,
+      buildAlbumStatuses: libraryAlbumStatusService.buildAlbumStatuses,
       buildLibraryDiscoveryRunDetail: libraryDiscoverySummaryService.buildLibraryDiscoveryRunDetail,
       buildLibraryDiscoverySummary: libraryDiscoverySummaryService.buildLibraryDiscoverySummary,
       buildLibraryFilterOptions: libraryReleasesService.buildLibraryFilterOptions,

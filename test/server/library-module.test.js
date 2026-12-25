@@ -204,6 +204,7 @@ test('createLibraryModule exposes the shared summary services and scan route dep
   assert.deepEqual(Object.fromEntries(
     Object.entries(libraryModule.routeDependencies).filter(([k]) => k !== 'buildMediaRequestPipeline'),
   ), {
+    buildAlbumStatuses: libraryModule.libraryAlbumStatusService.buildAlbumStatuses,
     buildLibraryDiscoveryRunDetail,
     buildLibraryDiscoverySummary,
     buildLibraryFilterOptions: libraryReleasesService.buildLibraryFilterOptions,

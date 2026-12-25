@@ -18,6 +18,7 @@
 
 import { getPool } from '../database.js';
 import { normalizeMetadataReleaseDateForDateColumn } from '../metadata/metadata-release-date-normalization.js';
+import { isAlbumRequest } from './library-media-request-overlap-store.js';
 
 function mapMediaRequestRow(row) {
   if (!row) {
@@ -169,6 +170,7 @@ const baseSelect = `
     target_users.role AS requested_for_role,
     matched_release_groups.id AS matched_release_group_id,
     matched_release_groups.title AS matched_release_group_title,
+    matched_release_groups.musicbrainz_release_group_id AS matched_musicbrainz_release_group_id,
     matched_releases.title AS matched_release_title,
     matched_releases.musicbrainz_release_id AS matched_musicbrainz_release_id,
     matched_artists.name AS matched_artist_name
@@ -360,6 +362,27 @@ export function createLibraryMediaRequestStore({
     return {
       mediaRequests: result.rows.map(mapMediaRequestRow),
     };
+  }
+
+  /** One person's newest live request for each album, if they have one. */
+  async function listLatestAlbumRequests({ releaseGroupMbids, requestedForUserId }) {
+    const result = await getPoolFn().query(
+      `
+        ${baseSelect}
+        WHERE media_requests.id IN (
+          SELECT DISTINCT ON (media_requests.matched_metadata_release_group_id) media_requests.id
+          FROM media_requests
+          JOIN metadata_release_groups ON metadata_release_groups.id = media_requests.matched_metadata_release_group_id
+          LEFT JOIN metadata_releases ON metadata_releases.id = media_requests.matched_metadata_release_id
+          WHERE metadata_release_groups.musicbrainz_release_group_id = ANY($1::uuid[])
+            AND media_requests.requested_for_user_id = $2
+            AND ${isAlbumRequest}
+          ORDER BY media_requests.matched_metadata_release_group_id, media_requests.created_at DESC, media_requests.id DESC
+        )
+      `,
+      [releaseGroupMbids, requestedForUserId],
+    );
+    return result.rows.map((row) => ({ releaseGroupMbid: row.matched_musicbrainz_release_group_id, request: mapMediaRequestRow(row) }));
   }
 
   async function countMediaRequests({
@@ -793,6 +816,7 @@ export function createLibraryMediaRequestStore({
     insertMediaRequestEvent,
     listActiveRequestsByMetadataReleaseIds,
     listMediaRequestEvents,
+    listLatestAlbumRequests,
     listMediaRequests,
     lockFanOutChildren,
     lockMediaRequest,

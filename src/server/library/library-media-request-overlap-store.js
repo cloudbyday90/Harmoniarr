@@ -20,6 +20,13 @@ export const isAttachedToItsAlbum = `COALESCE(CASE WHEN media_requests.musicbrai
     OR EXISTS (SELECT 1 FROM metadata_releases AS asked WHERE asked.metadata_release_group_id = metadata_releases.metadata_release_group_id
       AND asked.musicbrainz_release_id::text = lower(media_requests.musicbrainz_release_id)) END, FALSE)`;
 
+// A live request for an album as a whole. Any edition counts; chosen songs, or
+// a request matched to another album, do not. Needs metadata_releases left joined.
+export const isAlbumRequest = `media_requests.request_kind = 'release'
+  AND media_requests.request_state NOT IN ('cancelled', 'failed')
+  AND ${wantsFullAlbum}
+  AND (metadata_releases.id IS NULL OR ${isAttachedToItsAlbum})`;
+
 function normalizeText(value) {
   return String(value ?? '').trim().toLowerCase();
 }

@@ -72,7 +72,24 @@ export function createLibraryReleaseAvailabilityStore({
     return mapReleaseAvailability(result.rows[0]);
   }
 
+  /** An album is in the library when any one edition of it is complete. */
+  async function listAlbumsInLibrary({ releaseGroupMbids }) {
+    const result = await getPoolFn().query(
+      `
+        SELECT DISTINCT metadata_release_groups.musicbrainz_release_group_id AS mbid
+        FROM metadata_release_groups
+        JOIN metadata_releases ON metadata_releases.metadata_release_group_id = metadata_release_groups.id
+        JOIN library_release_reconciliations ON library_release_reconciliations.metadata_release_id = metadata_releases.id
+        WHERE metadata_release_groups.musicbrainz_release_group_id = ANY($1::uuid[])
+          AND library_release_reconciliations.reconciliation_status IN ('complete', 'duplicate')
+      `,
+      [releaseGroupMbids],
+    );
+    return result.rows.map(({ mbid }) => mbid);
+  }
+
   return {
     getReleaseAvailability,
+    listAlbumsInLibrary,
   };
 }

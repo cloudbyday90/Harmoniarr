@@ -141,6 +141,47 @@ suite('integration who asked for an album', () => {
     });
   });
 
+  test('album labels answer for the person asking and never mention anyone else', { timeout: config.scenarioTimeoutMs }, async (t) => {
+    if (unavailableReason) { t.skip(unavailableReason); return; }
+    await runtime.runScenario(async ({ baseUrl, client: admin, getPoolFn }) => {
+      const pool = getPoolFn();
+      const adminId = (await bootstrapAdminSession(admin)).payload.user.id;
+      const people = {};
+      for (const username of ['alice', 'bob']) {
+        const created = await admin.requestJson('/api/v1/users', { csrf: true, json: { password, role: 'requester', username }, method: 'POST' });
+        const client = createSessionHttpClient(baseUrl);
+        assert.equal((await loginWithPassword(client, { password, username })).response.status, 200);
+        people[username] = { client, id: created.payload.user.id };
+      }
+      const { alice, bob } = people;
+      const albums = {};
+      for (const name of ['standard', 'deluxe', 'delegated', 'cancelled', 'chosenSongs', 'wrongAlbum', 'owned']) albums[name] = await seedAlbum(pool, `Album ${name}`);
+      albums.partlyOwned = await seedPartlyOwnedAlbum(pool, 'Album partly owned');
+      await addRequest(pool, { album: albums.standard, by: alice.id, state: 'cancelled' });
+      await addRequest(pool, { album: albums.standard, by: alice.id });
+      await addRequest(pool, { album: albums.deluxe, by: alice.id, edition: 1 });
+      await addRequest(pool, { album: albums.delegated, by: adminId, recipient: alice.id });
+      await addRequest(pool, { album: albums.cancelled, by: alice.id, state: 'cancelled' });
+      await addRequest(pool, { album: albums.chosenSongs, by: alice.id, evidence: { operatorArtistReconciliation: { operatorTrackScope: { mode: 'tracks' } } } });
+      await addRequest(pool, { album: albums.wrongAlbum, askedMbid: albums.standard.editions[0].mbid, by: alice.id });
+      await pool.query(`INSERT INTO library_release_reconciliations (metadata_artist_id, metadata_release_group_id, metadata_release_id,
+          reconciliation_status, expected_track_count, matched_track_count, missing_track_count, matched_file_count, duplicate_track_count)
+        SELECT metadata_artist_id, id, $2, 'complete', 1, 1, 0, 1, 0 FROM metadata_release_groups WHERE id = $1`, [albums.owned.id, albums.owned.editions[1].id]);
+
+      const nameByMbid = new Map(Object.entries(albums).map(([name, { mbid }]) => [mbid, name]));
+      const labels = async (client) => {
+        const { payload, response } = await client.requestJson(`/api/v1/library/album-statuses?releaseGroupIds=${[...nameByMbid.keys()].join(',')}`);
+        assert.equal(response.status, 200, JSON.stringify(payload));
+        assert.deepEqual(Object.keys(payload).sort(), ['ok', 'statuses']);
+        return Object.fromEntries(Object.entries(payload.statuses).map(([mbid, status]) => [nameByMbid.get(mbid), status]));
+      };
+      assert.deepEqual(await labels(alice.client), { delegated: 'requested', deluxe: 'requested', owned: 'in_library', standard: 'requested' });
+      assert.deepEqual(await labels(bob.client), { owned: 'in_library' });
+      assert.deepEqual(await labels(admin), { owned: 'in_library' }, 'Asking for someone else is not asking for yourself');
+      assert.equal((await createSessionHttpClient(baseUrl).requestJson('/api/v1/library/album-statuses')).response.status, 401);
+    });
+  });
+
   test('an album that is partly in the library opens and marks only the songs it has', { timeout: config.scenarioTimeoutMs }, async (t) => {
     if (unavailableReason) { t.skip(unavailableReason); return; }
     await runtime.runScenario(async ({ client: admin, getPoolFn }) => {

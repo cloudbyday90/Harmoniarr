@@ -196,6 +196,7 @@ export const serverRouteInventory = Object.freeze([
   { method: 'GET', path: '/api/v1/library/organize-preview', access: 'authenticated', area: 'library', kind: 'diagnostic' },
   { method: 'GET', path: '/api/v1/library/wanted-summary', access: 'authenticated', area: 'library', kind: 'diagnostic' },
   { method: 'GET', path: '/api/v1/library/filter-options', access: 'authenticated', area: 'library', kind: 'read' },
+  { method: 'GET', path: '/api/v1/library/album-statuses', access: 'authenticated', area: 'library', kind: 'read' },
   { method: 'GET', path: '/api/v1/library/release-radar', access: 'authenticated', area: 'library', kind: 'read' },
   { method: 'GET', path: '/api/v1/library/releases', access: 'authenticated', area: 'library', kind: 'read' },
   { method: 'POST', path: '/api/v1/library/releases/:metadataReleaseId/visibility', access: 'authenticated', area: 'library', kind: 'mutation' },
