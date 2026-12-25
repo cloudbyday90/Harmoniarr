@@ -309,6 +309,10 @@ const metadataFixture = {
     'albums unavailable once': [autechreArtist],
     'boards of canada': [boardsOfCanadaArtist],
     'fixture electronic': [boardsOfCanadaArtist, autechreArtist, aphexTwinArtist, tychoArtist],
+    // MusicBrainz also returns artists that only share a word with the search.
+    'many artists': [radioheadArtist, ...[1, 2, 3, 4, 5, 6].map((number) => ({
+      ...radioheadArtist, id: `mb-artist-similar-${number}`, name: `Similar artist ${number}`,
+    }))],
     'music has the right to children': [boardsOfCanadaArtist],
     'the bends': [radioheadArtist],
   },
@@ -448,6 +452,7 @@ const metadataFixture = {
     'albums unavailable once': [amber],
     'boards of canada': [musicHasTheRightToChildren],
     'fixture electronic': [musicHasTheRightToChildren, amber, selectedAmbientWorks],
+    'many artists': [theBends],
     'music has the right to children': [musicHasTheRightToChildren],
     'slow search': [musicHasTheRightToChildren],
     'the bends': [theBends],

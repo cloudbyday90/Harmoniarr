@@ -40,6 +40,7 @@ suite('Menus and dead ends', () => {
   after(() => browserRuntime?.cleanup(), { timeout: config.suiteTeardownTimeoutMs });
 
   const jobsCounter = (page) => page.getByRole('link', { name: /^\d+ jobs?$/u });
+  const healthBadge = (page) => page.locator('.hx-topbar-health-wrap > button');
   const menuLabels = (page) => page.locator('.hx-bottom-nav-item').evaluateAll(
     (links) => links.map((link) => link.getAttribute('aria-label')),
   );
@@ -55,6 +56,7 @@ suite('Menus and dead ends', () => {
       }));
       await bootstrapAdminThroughUi(page, { baseUrl });
       await jobsCounter(page).waitFor();
+      await healthBadge(page).waitFor();
       await createRequesterThroughApi(page, { password: 'RequesterPass123!', username: 'listener' });
       await logoutThroughUi(page);
       await loginRequesterThroughUi(page, {
@@ -69,6 +71,7 @@ suite('Menus and dead ends', () => {
       await page.getByRole('link', { exact: true, name: 'See all' }).waitFor();
       assert.deepEqual(await menuLabels(page), ['Home', 'Search', 'My Requests']);
       assert.equal(await jobsCounter(page).count(), 0);
+      assert.equal(await healthBadge(page).count(), 0, 'only owners may read the health of the services');
 
       await page.getByRole('link', { exact: true, name: 'See all' }).click();
       await page.getByRole('heading', { level: 1, name: 'Releases' }).waitFor();

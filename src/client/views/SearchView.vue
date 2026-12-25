@@ -140,11 +140,19 @@ function handleDetailRequested({ releaseGroupMbid, requestedForUserId: forUserId
   if (forUserId === null) markRequested({ releaseGroupId: releaseGroupMbid });
 }
 
+// MusicBrainz adds artists that only share a word with the search. They must not bury the albums.
+const FIRST_ARTISTS = 5;
+const showsAllArtists = ref(false);
+watch(musicArtistResults, () => { showsAllArtists.value = false; });
+const visibleArtists = computed(() => (
+  showsAllArtists.value ? musicArtistResults.value : musicArtistResults.value.slice(0, FIRST_ARTISTS)
+));
+
 // Roving tabindex over each card grid (one tab stop; arrows move focus).
 const artistGrid = useTemplateRef('artistGrid');
 useArtworkGridRoving(() => artistGrid.value, {
   cellSelector: '.hx-media-card__link-area',
-  count: computed(() => musicArtistResults.value.length),
+  count: computed(() => visibleArtists.value.length),
 });
 const albumGrid = useTemplateRef('albumGrid');
 useArtworkGridRoving(() => albumGrid.value, {
@@ -229,7 +237,7 @@ useArtworkGridRoving(() => albumGrid.value, {
         <section v-if="musicArtistResults.length > 0" class="search-results" aria-labelledby="search-artists-heading">
           <h2 id="search-artists-heading" class="hx-card-title">Artists</h2>
           <ul ref="artistGrid" class="hx-artwork-grid search-grid" role="list" aria-label="Artist search results">
-            <li v-for="artist in musicArtistResults" :key="artist.id">
+            <li v-for="artist in visibleArtists" :key="artist.id">
               <ArtistCard
                 :artist="artist"
                 :monitored="isMonitored(artist.id)"
@@ -242,6 +250,15 @@ useArtworkGridRoving(() => albumGrid.value, {
               />
             </li>
           </ul>
+          <button
+            v-if="musicArtistResults.length > FIRST_ARTISTS"
+            type="button"
+            class="hx-btn search-results__more"
+            data-size="sm"
+            @click="showsAllArtists = !showsAllArtists"
+          >
+            {{ showsAllArtists ? 'Show fewer artists' : `Show all ${musicArtistResults.length} artists` }}
+          </button>
         </section>
 
         <section v-if="musicAlbumResults.length > 0" class="search-results" aria-labelledby="search-albums-heading">
@@ -321,6 +338,10 @@ useArtworkGridRoving(() => albumGrid.value, {
 .search-results {
   display: grid;
   gap: var(--hx-space-3);
+}
+
+.search-results__more {
+  justify-self: start;
 }
 
 .search-form__label {

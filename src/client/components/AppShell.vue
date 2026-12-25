@@ -305,6 +305,7 @@ function handleGlobalKeydown(event) {
 
 onMounted(() => {
   document.addEventListener('keydown', handleGlobalKeydown);
+  if (isRequester.value) return;
   attachHeartbeatVisibility();
   void heartbeatRefresh();
 });
@@ -353,7 +354,8 @@ onBeforeUnmount(() => {
             <path d="M18 6 6 18M6 6l12 12"/>
           </svg>
         </button>
-        <div class="hx-topbar-health-wrap" ref="healthPanelAnchor">
+        <!-- Requesters may not read the health of the services, so there is nothing true to show them. -->
+        <div v-if="!isRequester" class="hx-topbar-health-wrap" ref="healthPanelAnchor">
           <button
             type="button"
             class="hx-topbar-pill"

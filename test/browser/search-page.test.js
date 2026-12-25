@@ -104,6 +104,17 @@ suite('Search page', () => {
       await page.getByRole('heading', { exact: true, name: 'No results found' }).waitFor();
       await page.getByText('Check the spelling, or try just the artist or the album name.', { exact: true }).waitFor();
 
+      // A long list of artists does not push the albums out of sight.
+      const artistCards = page.getByRole('list', { name: 'Artist search results' }).getByRole('listitem');
+      await searchBox(page).fill('many artists');
+      await searchButton(page).click();
+      await albumCards(page, 'The Bends').waitFor();
+      assert.equal(await artistCards.count(), 5);
+      await page.getByRole('button', { exact: true, name: 'Show all 7 artists' }).click();
+      assert.equal(await artistCards.count(), 7);
+      await page.getByRole('button', { exact: true, name: 'Show fewer artists' }).click();
+      assert.equal(await artistCards.count(), 5);
+
       // One half of the search can fail without losing the other half.
       await searchBox(page).fill('albums unavailable once');
       await searchButton(page).click();
