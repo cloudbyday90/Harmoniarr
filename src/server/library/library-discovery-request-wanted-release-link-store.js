@@ -16,11 +16,19 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { isDownloadRunning, isNextSearchPlanned, isRecipientOfRunningDownload, isSearchRunning } from './library-discovery-attempt-sql.js';
 import { isForPickedSongs } from './library-discovery-search-kind-sql.js';
 
 const isServedBySearch = `library_wanted_releases.metadata_release_id = library_discovery_requests.metadata_release_id
   AND library_wanted_releases.wanted_status IN ('missing', 'partial')
   AND ${isForPickedSongs('library_wanted_releases.evidence')} = ${isForPickedSongs('library_discovery_requests.evidence')}`;
+
+const joinsTooLate = `EXISTS (SELECT 1 FROM library_discovery_request_wanted_release_links waiting
+    WHERE waiting.discovery_request_id = library_discovery_requests.id)
+  AND (${isDownloadRunning('library_discovery_requests.metadata_release_id')}
+    OR ${isNextSearchPlanned('library_discovery_requests.metadata_release_id')}
+    OR ${isSearchRunning('library_discovery_requests.evidence')})
+  AND NOT ${isRecipientOfRunningDownload('library_wanted_releases.id')}`;
 
 function requireTransactionalClient(client) {
   if (!client || typeof client.query !== 'function') {
@@ -32,7 +40,8 @@ function requireTransactionalClient(client) {
  * SQL boundary for the many-to-many relationship between a shared discovery
  * request and the operator-owned wanted releases that still need it. A search
  * for the album serves people who want the album, a search for songs those who
- * picked songs.
+ * picked songs. Someone who joins while an attempt is under way is linked once
+ * it is over, because its download may only be added for the same people.
  */
 export function createLibraryDiscoveryRequestWantedReleaseLinkStore() {
   async function syncActiveWantedReleaseLinks({ client }) {
@@ -61,6 +70,7 @@ export function createLibraryDiscoveryRequestWantedReleaseLinkStore() {
       FROM library_discovery_requests
       JOIN library_wanted_releases
         ON ${isServedBySearch}
+      WHERE NOT (${joinsTooLate})
       ON CONFLICT (discovery_request_id, wanted_release_id) DO NOTHING
     `);
   }

@@ -19,6 +19,7 @@
 import { getPool } from '../database.js';
 import { lockLibraryRequestProjection } from './library-request-projection-lock-store.js';
 import { normalizeMetadataReleaseDateForDateColumn } from '../metadata/metadata-release-date-normalization.js';
+import { isDownloadRunning, isNextSearchPlanned } from './library-discovery-attempt-sql.js';
 import { createLibraryDiscoveryRequestWantedReleaseLinkStore } from './library-discovery-request-wanted-release-link-store.js';
 import { isMusicQueueRediscoveryInProgress } from '../acquisition/acquisition-rediscovery-policy.js';
 import { createDatabaseTransactionRunner } from '../database-transaction-service.js';
@@ -253,20 +254,8 @@ export function createLibraryDiscoveryRequestStore({
                   AND reservation.summary #>> '{musicQueueRecovery,retired}' IS DISTINCT FROM 'true')`
     : `AND (library_discovery_requests.evidence #>> '{downloadRecoveryRediscovery,owningRunId}' IS NULL
                 OR library_discovery_requests.evidence #>> '{downloadRecoveryRediscovery,state}' = 'completed')
-              AND NOT EXISTS (SELECT 1 FROM operation_runs reservation
-                WHERE reservation.status IN ('pending','running') AND reservation.operation_type = 'library_discovery_dispatch'
-                  AND reservation.summary->>'triggerSource' = 'music_queue_fallback_rediscovery'
-                  AND reservation.summary #>> '{musicQueueRecovery,metadataReleaseId}' = library_discovery_requests.metadata_release_id::text
-                  AND reservation.summary #>> '{musicQueueRecovery,superseded}' IS DISTINCT FROM 'true'
-                  AND reservation.summary #>> '{musicQueueRecovery,retired}' IS DISTINCT FROM 'true')
-              AND NOT EXISTS (SELECT 1 FROM import_candidates active
-                WHERE active.status IN ('selected','downloading','import_pending')
-                  AND library_discovery_requests.metadata_release_id::text IN (active.normalized_payload #>> '{discoveryScope,metadataReleaseId}',
-                    active.normalized_payload #>> '{requestOwnership,metadataReleaseId}')
-                  AND NOT EXISTS (SELECT 1 FROM jsonb_path_query(active.normalized_payload,
-                      '$.musicQueue.operatorTrackScopes[*] ? (@.scope.mode == "tracks")') AS picked
-                    JOIN library_wanted_releases current_pick ON current_pick.id::text = picked->>'wantedReleaseId'
-                    WHERE current_pick.evidence->'operatorTrackScope' IS DISTINCT FROM picked->'scope'))`}
+              AND NOT ${isNextSearchPlanned('library_discovery_requests.metadata_release_id')}
+              AND NOT ${isDownloadRunning('library_discovery_requests.metadata_release_id')}`}
             AND COALESCE(library_discovery_requests.next_search_after, $1::timestamptz) <= $1::timestamptz
           ORDER BY
             COALESCE(library_discovery_requests.evidence->>'strategy' = 'media_request_intake_ready', FALSE) DESC,
