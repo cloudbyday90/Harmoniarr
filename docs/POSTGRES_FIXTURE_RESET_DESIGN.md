@@ -25,6 +25,9 @@ configuration, preserving the owned database connection. Defaults remain max 2,
 10-second checkout, 1-second idle retirement, 25 uses and exit on idle. This is
 enforcement of existing policy, not a larger pool or deadline.
 
+Update, December 26, 2026: idle retirement is now 60 seconds and uses 7,500, since
+Docker Desktop can lose any new connection. See [test suite hardening](TEST_SUITE_HARDENING.md).
+
 Adopt existing scoped gate/work/lifecycle helpers in the abandonment fixture.
 Register real worker/closure completion before launch, race readiness against
 that completion and cancellation, release every controlled gate, and drain

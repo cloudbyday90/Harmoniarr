@@ -9,6 +9,7 @@ import { createServer as createTcpServer, createConnection } from 'node:net';
 import { createServer as createHttpServer } from 'node:http';
 import pg from 'pg';
 import { after, before, suite, test } from 'node:test';
+import { hasPoolAdmissionConnect } from '../../src/server/database-pool-admission-service.js';
 import { createPostgresIntegrationRuntime } from '../../testing/postgres-integration-runtime.js';
 import { createIntegrationAppRuntime, withIntegrationApp } from '../../testing/integration/app-runtime.js';
 import { createPostgresFailureEvidence } from '../../testing/integration/postgres-failure-evidence.js';
@@ -93,7 +94,7 @@ suite('Owned PostgreSQL server startup capture', () => {
         : withIntegrationApp({ ...appOptions, run, withPostgresIntegrationRuntimeFn: ({ run: execute, phaseObserver }) =>
           runtime.runIsolatedDatabase(execute, { phaseObserver, signal: t.signal }) });
       active.add(pending); pending.then(() => active.delete(pending), () => active.delete(pending));
-      try { await pending; assert.equal(inspectedPool.ended, true); assert.equal(Object.hasOwn(inspectedPool, 'connect'), false); }
+      try { await pending; assert.equal(inspectedPool.ended, true); assert.equal(hasPoolAdmissionConnect(inspectedPool, pg.Pool.prototype.connect), true); }
       finally { await pending.catch(() => {}); await application?.cleanup(); }
     }
   });
