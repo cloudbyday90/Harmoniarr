@@ -67,6 +67,12 @@ could finish such a download. No screen allowed that.
   from being added automatically. Now there is one search, for the album, and the song
   request finishes when that song is in the library. A song that is already downloading
   finishes first. If nobody wants the album any more, the song gets its own search.
+- **Joining a running download stopped it from being added.** If a second person started
+  wanting an album while it was downloading, or picked a song while a song from the same
+  album was downloading, the finished files were not added automatically. Asking while
+  the search was still running did the same, and asking before a planned second search
+  cancelled that search. Now a latecomer is left out of the running attempt and gets the
+  music when it arrives. If it does not arrive, the next search is for everyone.
 
 After the first two song fixes, every test was run again: 6,539 server, 4,593 client and 758
 script tests pass, and 740 database and 251 browser tests passed first time. Another
@@ -124,9 +130,11 @@ old backup, upgrading a real installation, and
 - **A picked song waits for the album.** While someone is waiting for the whole album,
   the song is not searched for separately, even if the album cannot be found. The
   person who picked the song sees "Queued" until it arrives.
-- **Joining a download that is already running.** If a second person starts wanting the
-  same album, or picks another song from it, while it downloads, it is not added
-  automatically when it finishes.
+- **Latecomers get what is already on its way.** Someone who joins while an album is
+  downloading gets that copy, even if they prefer a higher quality.
+- **Leaving a download that is already running.** If several people are waiting for the
+  same download and one of them stops wanting it, it is not added automatically when it
+  finishes.
 - **One song per person on each album.** The screens allow more, but picking two songs
   from the same album blocks the search for both, unless someone else wants the whole
   album. Across everyone, at most two different songs from one album can be searched
