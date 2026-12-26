@@ -7,6 +7,7 @@ test('fetchArtistImages returns empty array for 404/null response', async () => 
   const client = createFanartTvClient({
     fetchImpl,
     requestTimeoutMs: 5000,
+    resolveApiKey: async () => 'project-key',
   });
 
   const result = await client.fetchArtistImages({ mbid: 'nonexistent-mbid' });
@@ -35,6 +36,7 @@ test('fetchArtistImages returns parsed artist images', async () => {
   const client = createFanartTvClient({
     fetchImpl,
     requestTimeoutMs: 5000,
+    resolveApiKey: async () => 'project-key',
   });
 
   const result = await client.fetchArtistImages({ mbid: 'a74b1b7f-71a5-4011-9441-d0b5e4122711' });
@@ -58,6 +60,7 @@ test('fetchAlbumImages returns parsed album images', async () => {
   const client = createFanartTvClient({
     fetchImpl,
     requestTimeoutMs: 5000,
+    resolveApiKey: async () => 'project-key',
   });
 
   const result = await client.fetchAlbumImages({ mbid: 'rg-mbid-1' });
@@ -97,6 +100,28 @@ test('fetchArtistImages sends api-key and client-key headers', async () => {
   assert.equal(sentHeaders['client-key'], 'personal-key-456');
 });
 
+test('Fanart.tv is asked only when at least one key is available', async () => {
+  for (const [apiKey, clientKey, expectedRequests] of [
+    [null, null, 0], ['', '', 0], ['project-key', null, 2], [null, 'personal-key', 2],
+  ]) {
+    let requests = 0;
+    const client = createFanartTvClient({
+      // What Fanart.tv answers without a key; with one, it has no pictures for this ID.
+      fetchImpl: async (_url, { headers }) => {
+        requests += 1;
+        return new Response(null, { status: headers['api-key'] || headers['client-key'] ? 404 : 401 });
+      },
+      requestTimeoutMs: 5000,
+      resolveApiKey: async () => apiKey,
+      resolveClientKey: async () => clientKey,
+    });
+
+    assert.deepEqual(await client.fetchArtistImages({ mbid: 'mbid-1' }), []);
+    assert.deepEqual(await client.fetchAlbumImages({ mbid: 'mbid-1' }), []);
+    assert.equal(requests, expectedRequests);
+  }
+});
+
 test('fetchArtistImages retries on 503', async () => {
   let callCount = 0;
   const fetchImpl = async () => {
@@ -110,6 +135,7 @@ test('fetchArtistImages retries on 503', async () => {
     requestTimeoutMs: 5000,
     maxRetries: 2,
     sleepImpl: async () => {},
+    resolveApiKey: async () => 'project-key',
   });
 
   const result = await client.fetchArtistImages({ mbid: 'mbid-1' });

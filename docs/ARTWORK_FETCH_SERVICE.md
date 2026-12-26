@@ -59,7 +59,7 @@ Harmoniarr fetches CAA artwork server-side, caches it in `artwork_assets`, and s
 
 ### Fanart.tv (Artists and Release Groups)
 
-Fanart.tv is a community-maintained artwork database. It keys off MusicBrainz IDs. An API key is required and obtained by registering at fanart.tv.
+Fanart.tv is a community-maintained artwork database. It keys off MusicBrainz IDs. An API key is required and obtained by registering at fanart.tv. Without one Fanart.tv refuses every request, so Harmoniarr does not contact it and treats the lookup as having no picture there.
 
 **Two API key types:**
 

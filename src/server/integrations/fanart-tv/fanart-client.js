@@ -83,6 +83,7 @@ export function createFanartTvClient({
     const headers = { Accept: 'application/json' };
     const clientKey = await resolveClientKey();
     const apiKey = await resolveApiKey();
+    if (!clientKey && !apiKey) return null;
     if (clientKey) headers['client-key'] = clientKey;
     if (apiKey) headers['api-key'] = apiKey;
     return headers;
@@ -96,6 +97,8 @@ export function createFanartTvClient({
       throw Object.assign(createFanartTvError('fanarttv_unavailable', 'Fanart.tv credentials could not be resolved',
         { attempts: 0, retryable: false, status: null }), { diagnosticCode: 'credentials_unavailable' });
     }
+    // Fanart.tv refuses every request without a key, so it has no pictures to offer.
+    if (!headers) return null;
     return requests.requestJson(url, { headers });
   }
 

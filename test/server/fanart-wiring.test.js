@@ -58,9 +58,23 @@ test('artwork composition reads saved Fanart.tv keys afresh and preserves enviro
   assert.ok(requests.every(({ url }) => url === `https://webservice.fanart.tv/v3.2/music/albums/${albumId}`));
 });
 
+test('a picture lookup without any Fanart.tv key finds nothing instead of failing, and a saved key is used at once', async () => {
+  let requests = 0;
+  const fixture = createFanartWiringFixture({ fetchImpl: async (_url, { headers }) => {
+    requests++;
+    return headers['client-key'] ? Response.json(nested()) : new Response(null, { status: 401 });
+  } });
+  assert.equal((await fixture.resolveAlbum()).url, null);
+  assert.equal(requests, 0);
+  await fixture.mutateKeys({ fanartTvClientKey: 'saved-personal' });
+  assert.equal((await fixture.resolveAlbum()).assetId, 'fixture-asset');
+  assert.equal(requests, 1);
+});
+
 test('saved credential failure dispatches nothing and target mismatch publishes no artwork', async () => {
   let requests = 0; let response = nested();
-  const fixture = createFanartWiringFixture({ fetchImpl: async () => { requests++; return Response.json(response); } });
+  const fixture = createFanartWiringFixture({ env: { FANARTTV_API_KEY: 'env-project' },
+    fetchImpl: async () => { requests++; return Response.json(response); } });
   response.albums.pop();
   await assert.rejects(fixture.resolveAlbum(), { code: 'fanarttv_invalid_response' });
   assert.deepEqual([fixture.downloads.length, fixture.ingestions.length, fixture.assignments.length], [0, 0, 0]);
