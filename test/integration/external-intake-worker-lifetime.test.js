@@ -112,7 +112,7 @@ suite('External intake native planning/handoff and app fixture lifetime', () => 
           await assertResources(); releaseGate.release();
           if (fails) await assert.rejects(pending, error => error === null);
           else assert.equal(await pending, 'intake-result');
-          assert.equal(released, true); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
+          assert.equal(released, true, await worker.close().catch(error => error)); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
           if (fails) await assert.rejects(worker.close(), error => error === cleanupError);
           else await worker.close();
         } finally { handoffGate.release(); releaseGate.release(); await pending.catch(() => {}); await runtime?.cleanup(); }

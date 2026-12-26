@@ -93,7 +93,7 @@ suite('External request discovery native HTTP, publication and app fixture lifet
           assert.equal(ownership.metadataReleaseId, fixture.metadata.metadataReleaseId); assert.deepEqual(state.audits, [{ actor_user_id: fixture.actorId }]);
           assert.deepEqual(provider.requests.map(item => item.method), ['POST', 'GET']); await assertResources(); releaseGate.release();
           if (fails) await assert.rejects(pending, error => error === null); else assert.equal(await pending, 'discovery-result');
-          assert.equal(released, true); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
+          assert.equal(released, true, await worker.close().catch(error => error)); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
           if (fails) await assert.rejects(worker.close(), error => error === cleanupError); else await worker.close();
         } finally { provider.release(); releaseGate.release(); await pending.catch(() => {}); await runtime?.cleanup(); await provider.close(); }
       });

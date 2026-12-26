@@ -73,7 +73,7 @@ suite('Import execution native finalization and app fixture ownership', () => {
           gate.release();
           if (fails) await assert.rejects(pending, error => error === null);
           else assert.equal(await pending, 'execution-result');
-          assert.equal(released, true); assert.equal(process.env.PGDATABASE, priorDatabase);
+          assert.equal(released, true, await worker.close().catch(error => error)); assert.equal(process.env.PGDATABASE, priorDatabase);
           await assert.rejects(access(workspace), { code: 'ENOENT' });
           if (fails) await assert.rejects(worker.close(), error => error === cleanupError);
           else await worker.close();

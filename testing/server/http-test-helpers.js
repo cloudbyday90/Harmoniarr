@@ -6,6 +6,7 @@
  */
 
 import express from 'express';
+import { observeErrorAnswers } from './failed-response-log.js';
 import { observeOwnedHttpRequestPhases } from './owned-http-request-phase.js';
 
 function defaultJsonErrorHandler(error, _request, response, _next) {
@@ -52,6 +53,7 @@ export async function withServer(app, callback, {
   closeTimeoutMs = 10_000,
   listenTimeoutMs = 10_000,
   phaseObserver = null,
+  log = (line) => console.error(line),
 } = {}) {
   const measure = (phase, run) => phaseObserver ? phaseObserver.measure(phase, run) : run();
   const server = await measure('server_start', () => withTimeout(
@@ -62,6 +64,7 @@ export async function withServer(app, callback, {
     'HTTP test server startup',
   ));
   const requestPhases = observeOwnedHttpRequestPhases({ server, phaseObserver });
+  const errorAnswers = observeErrorAnswers(server);
 
   let scenarioFailed = false;
   let result; let failure;
@@ -71,6 +74,7 @@ export async function withServer(app, callback, {
   } catch (error) {
     scenarioFailed = true;
     failure = error;
+    for (const answer of errorAnswers.answers) log(answer);
   }
   try {
     await measure('server_close', () => withTimeout(
@@ -91,6 +95,7 @@ export async function withServer(app, callback, {
   } catch (error) {
     if (!scenarioFailed) { scenarioFailed = true; failure = error; }
   } finally {
+    errorAnswers.restore();
     requestPhases.restore();
   }
   if (scenarioFailed) throw failure;

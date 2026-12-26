@@ -18,9 +18,10 @@ const config = resolveIntegrationTestRuntimeConfig(); let runtime;
 const armedCount = async pool => (await pool.query("SELECT count(*)::int AS count FROM admin_recovery_runs WHERE status='armed'")).rows[0].count;
 const auditCount = async pool => (await pool.query("SELECT count(*)::int AS count FROM audit_events WHERE event_type='bootstrap_admin_recovery_armed'")).rows[0].count;
 
-function parsePrivateResult(bytes) {
+// Standard output may hold a recovery code, so only its length is shown.
+function parsePrivateResult(bytes, detail = '') {
   try { return JSON.parse(bytes.toString()); }
-  catch { throw new Error('Fixture CLI result was not complete JSON'); }
+  catch { throw new Error(`Fixture CLI result was not complete JSON (${bytes.length} bytes)${detail}`); }
 }
 
 async function cli(t, args) {
@@ -35,7 +36,9 @@ async function cli(t, args) {
   child.stderr.on('data', chunk => stderr.push(chunk));
   const completion = await closed;
   if (spawnError) throw spawnError;
-  return { ...completion, json: parsePrivateResult(Buffer.concat(stdout)), stderr: Buffer.concat(stderr).toString() };
+  const errors = Buffer.concat(stderr).toString();
+  const detail = `, exit ${completion.code ?? completion.signal}: ${errors.slice(0, 500)}`;
+  return { ...completion, json: parsePrivateResult(Buffer.concat(stdout), detail), stderr: errors };
 }
 
 suite('Recovery CLI delivery against disposable PostgreSQL', () => {

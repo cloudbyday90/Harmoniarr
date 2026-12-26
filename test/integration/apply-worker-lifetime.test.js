@@ -138,7 +138,7 @@ suite('apply worker native lease and app-fixture lifetime', () => {
           gate.release();
           if (fails) await assert.rejects(pending, error => error === null);
           else assert.equal(await pending, 'scenario-result');
-          assert.equal(released, true);
+          assert.equal(released, true, await worker.close().catch(error => error));
           assert.equal(process.env.PGDATABASE, originalDatabase);
           await assert.rejects(access(workspace), { code: 'ENOENT' });
           if (fails) await assert.rejects(worker.close(), error => error === cleanupError);

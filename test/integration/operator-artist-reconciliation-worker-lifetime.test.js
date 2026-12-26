@@ -95,7 +95,7 @@ suite('Operator reconciliation native requests, discovery and app fixture lifeti
           assert.equal(completed.operation.summary.discoveryReconciled, true); assert.equal(completed.discovery.length, 1);
           assert.equal(completed.discovery[0].evidence.sourceMediaRequestId, request.id); assert.equal(discoveryDone, true); assert.equal(released, false); assert.equal(settled, false); await assertResources();
           gates.release.hold.release(); if (fails) await assert.rejects(pending, error => error === null); else assert.equal(await pending, 'reconciliation-result');
-          assert.equal(released, true); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
+          assert.equal(released, true, await worker.close().catch(error => error)); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
           if (fails) await assert.rejects(worker.close(), error => error === cleanupError); else await worker.close();
         } finally { for (const gate of Object.values(gates)) gate.hold.release(); await pending.catch(() => {}); await runtime?.cleanup(); }
       });

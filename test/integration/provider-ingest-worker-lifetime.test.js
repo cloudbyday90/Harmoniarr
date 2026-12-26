@@ -98,7 +98,7 @@ suite('Provider ingest native HTTP, collection publication and app fixture lifet
           assert.equal((await getPool().query("SELECT count(*)::int AS count FROM audit_events WHERE event_type = 'provider_ingest_requests_executed' AND actor_user_id = $1", [fixture.actorId])).rows[0].count, 1);
           assert.deepEqual(provider.requests, ['GET']); await assertResources(); releaseGate.release();
           if (fails) await assert.rejects(pending, error => error === null); else assert.equal(await pending, 'ingest-result');
-          assert.equal(released, true); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
+          assert.equal(released, true, await worker.close().catch(error => error)); assert.equal(process.env.PGDATABASE, priorDatabase); await assert.rejects(access(workspace), { code: 'ENOENT' });
           if (fails) await assert.rejects(worker.close(), error => error === cleanupError); else await worker.close();
         } finally { provider.release(); releaseGate.release(); await pending.catch(() => {}); await runtime?.cleanup(); await provider.close(); }
       });
