@@ -49,6 +49,13 @@ test('SettingsConnectionsView keeps optional service setup and timing controls b
   assert.match(source, /panel-id="settings-optional-music-sources"/);
 });
 
+test('SettingsConnectionsView says that a saved key is what turns Fanart.tv on', async () => {
+  const source = await readFile(VIEW_PATH, 'utf8');
+
+  assert.match(source, /Save at least one key to use Fanart\.tv for artist and album artwork\./);
+  assert.doesNotMatch(source, /fanartTvEnabled/);
+});
+
 test('SettingsConnectionsView confirms an allowlisted recovery context after connection changes or a connection test', async () => {
   const source = await readFile(VIEW_PATH, 'utf8');
 

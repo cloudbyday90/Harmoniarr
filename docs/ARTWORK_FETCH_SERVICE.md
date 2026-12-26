@@ -289,7 +289,6 @@ This avoids requiring a local `metadata_*` row before resolving artwork — sear
 
 | Namespace | Key | Type | Default | Notes |
 |---|---|---|---|---|
-| `artwork` | `fanartTvEnabled` | `boolean` | `false` | Master switch |
 | `artwork` | `dailyQuotaLimit` | `integer` | `1000` | Daily request limit per provider |
 | `artwork` | `providerOrder` | `string[]` | `['coverArtArchive']` | `fanartTv` also supported |
 
@@ -300,7 +299,7 @@ Encrypted secrets:
 | `integration_credential` | `providers.fanartTv.apiKey` | Fanart.tv **Project** API Key (application-level, 7-day delay) |
 | `integration_credential` | `providers.fanartTv.clientKey` | Fanart.tv **Personal** API Key (user-level, 2-day delay, takes priority) |
 
-Both keys are optional independently. If both are configured, both are sent in request headers (`api-key` + `client-key`).
+There is no separate on/off setting: Fanart.tv is used once at least one key is available. Both keys are optional independently. If both are configured, both are sent in request headers (`api-key` + `client-key`).
 
 ## API Endpoints
 

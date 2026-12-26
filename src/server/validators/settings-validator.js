@@ -155,10 +155,6 @@ const settingDefinitions = {
       defaultValue: true,
       normalize: normalizeBooleanSetting('artwork.fetchEnabled'),
     },
-    fanartTvEnabled: {
-      defaultValue: false,
-      normalize: normalizeBooleanSetting('artwork.fanartTvEnabled'),
-    },
     providerOrder: {
       defaultValue: ['coverArtArchive'],
       normalize(value) {
@@ -370,10 +366,6 @@ const settingDefinitions = {
     appleMusicEnabled: {
       defaultValue: Boolean(process.env.APPLE_MUSIC_TEAM_ID && process.env.APPLE_MUSIC_KEY_ID),
       normalize: normalizeBooleanSetting('providers.appleMusicEnabled'),
-    },
-    fanartTvEnabled: {
-      defaultValue: false,
-      normalize: normalizeBooleanSetting('providers.fanartTvEnabled'),
     },
     playlistExpansionPolicy: {
       defaultValue: 'bounded',

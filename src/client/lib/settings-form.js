@@ -112,7 +112,6 @@ export function buildSettingsUpdatePayload(form) {
       appleMusicKeyId: form.providers.appleMusicKeyId,
       appleMusicStorefront: form.providers.appleMusicStorefront,
       appleMusicTeamId: form.providers.appleMusicTeamId,
-      fanartTvEnabled: form.providers.fanartTvEnabled,
       playlistExpansionPolicy: form.providers.playlistExpansionPolicy,
       requestTimeoutMs: form.providers.requestTimeoutMs,
       spotifyClientId: form.providers.spotifyClientId,

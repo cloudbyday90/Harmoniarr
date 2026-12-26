@@ -139,7 +139,6 @@ export function useSettingsForm({
       clearYoutubeClientSecret: false,
       fanartTvApiKey: '',
       fanartTvClientKey: '',
-      fanartTvEnabled: false,
       playlistExpansionPolicy: 'bounded',
       requestTimeoutMs: 15000,
       spotifyClientId: '',

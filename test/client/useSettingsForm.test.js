@@ -57,7 +57,6 @@ function createSettingsPayload(overrides = {}) {
         appleMusicKeyId: 'key-1',
         appleMusicStorefront: 'gb',
         appleMusicTeamId: 'team-1',
-        fanartTvEnabled: true,
         playlistExpansionPolicy: 'artist_discovery',
         requestTimeoutMs: 20000,
         spotifyClientId: 'spotify-id',

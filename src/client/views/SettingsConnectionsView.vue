@@ -494,10 +494,6 @@ onMounted(() => {
                   {{ (secretStatus?.providers?.fanartTv?.apiKeyConfigured || secretStatus?.providers?.fanartTv?.clientKeyConfigured) ? 'Configured' : 'Not configured' }}
                 </span>
               </div>
-              <label class="cfg-check">
-                <input type="checkbox" v-model="form.providers.fanartTvEnabled" />
-                <span>Enable artist artwork from Fanart.tv</span>
-              </label>
               <div class="hx-form-row">
                 <div class="hx-field">
                   <label class="hx-field-label" for="settings-fanart-project-key">Project API key</label>
@@ -508,7 +504,7 @@ onMounted(() => {
                   <input id="settings-fanart-personal-key" class="hx-input" v-model="form.providers.fanartTvClientKey" type="password" autocomplete="new-password" :disabled="form.providers.clearFanartTvClientKey" placeholder="Leave blank to keep" />
                 </div>
               </div>
-              <p class="cfg-field-hint">Project key provides application-level access (7-day delay). Personal key takes priority (2-day delay). At least one key is required. Get keys at <a href="https://fanart.tv/get-an-api-key/" target="_blank" rel="noopener">fanart.tv</a>.</p>
+              <p class="cfg-field-hint">Save at least one key to use Fanart.tv for artist and album artwork. Project key provides application-level access (7-day delay). Personal key takes priority (2-day delay). Get keys at <a href="https://fanart.tv/get-an-api-key/" target="_blank" rel="noopener">fanart.tv</a>.</p>
               <div class="hx-card-actions">
                 <label class="cfg-check">
                   <input type="checkbox" v-model="form.providers.clearFanartTvApiKey" />
