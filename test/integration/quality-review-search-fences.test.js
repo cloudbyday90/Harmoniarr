@@ -11,7 +11,7 @@ import { qualifyQualityReviewSearchFences } from '../../testing/server/quality-r
 import { resolveIntegrationTestRuntimeConfig } from '../../testing/integration/runtime-config.js';
 
 let runtime; const config = resolveIntegrationTestRuntimeConfig();
-before(async () => { runtime = await createPostgresIntegrationRuntime(); }, { timeout: config.suiteSetupTimeoutMs });
+before(async () => { runtime = await createPostgresIntegrationRuntime({ schemaMode: 'empty' }); }, { timeout: config.suiteSetupTimeoutMs });
 after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
 test('actual candidate/revision inversion refuses without waiting and the fence orders later inserts', { timeout: config.scenarioTimeoutMs }, async () => {
   await runtime.runIsolatedDatabase(async ({ getPoolFn }) => {

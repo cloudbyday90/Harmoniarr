@@ -32,7 +32,7 @@ let failProbeAuthentication = false;
 
 suite('Owned PostgreSQL failure evidence before fixture teardown', () => {
   before(async () => {
-    runtime = await createPostgresIntegrationRuntime({ config, env: {},
+    runtime = await createPostgresIntegrationRuntime({ config, env: {}, server: 'own',
       failureEvidenceFactory: options => {
         evidenceOptions = options;
         return createPostgresFailureEvidence({ ...options,

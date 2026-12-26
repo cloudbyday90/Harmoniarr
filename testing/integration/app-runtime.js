@@ -99,6 +99,7 @@ export async function createIntegrationAppRuntime({
   createAppFn = createApp,
   prepareDatabaseFn = prepareDatabase,
   postgresRuntimeFactory = createPostgresIntegrationRuntime,
+  schemaMode,
   phaseObserver = createIntegrationFixturePhaseObserver(),
   checkoutObserver = createIntegrationPoolCheckoutObserver(),
   checkoutRecord = null,
@@ -115,7 +116,7 @@ export async function createIntegrationAppRuntime({
   const lifetime = createFixtureRuntimeLifetime(); let postgresRuntime;
 
   try {
-    postgresRuntime = await postgresRuntimeFactory({ config, phaseObserver });
+    postgresRuntime = await postgresRuntimeFactory({ config, phaseObserver, schemaMode });
   } catch (error) {
     try { await workspaces.finish({ release: async () => {}, guard: workspaceCleanupGuard, observer: phaseObserver }); }
     catch { /* Preserve the original startup failure and retain uncertain workspaces. */ }

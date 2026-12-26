@@ -11,7 +11,7 @@ import { resolveIntegrationTestRuntimeConfig } from '../../testing/integration/r
 import { qualifyQualificationCandidateFacts } from '../../testing/server/qualification-candidate-facts-fixture.js';
 
 const config = resolveIntegrationTestRuntimeConfig(); let runtime;
-before(async () => { runtime = await createPostgresIntegrationRuntime(); }, { timeout: config.suiteSetupTimeoutMs });
+before(async () => { runtime = await createPostgresIntegrationRuntime({ schemaMode: 'empty' }); }, { timeout: config.suiteSetupTimeoutMs });
 after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
 test('real SQL minimal facts preserve policy parity and the proven parent/child lock boundary', { timeout: config.scenarioTimeoutMs }, async () => {
   await runtime.runIsolatedDatabase(async ({ getPoolFn }) => {

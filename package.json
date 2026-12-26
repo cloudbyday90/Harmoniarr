@@ -66,6 +66,7 @@
     "test:browser:diagnostic": "npm run test:browser:prepare && npm run test:browser:run -- --concurrency=2",
     "test:browser:run": "node scripts/run-browser-tests.js",
     "test:browser:serial": "npm run test:browser:prepare && npm run test:browser:run -- --concurrency=1",
+    "test:database": "npm run test:browser:prepare && node scripts/run-database-tests.js",
     "test:client": "node --test \"test/client/**/*.test.js\"",
     "test:coverage": "node --test --experimental-test-coverage",
     "test:integration": "node --test --test-concurrency=1 --test-reporter=spec --test-reporter=./testing/reporters/early-failure-reporter.js --test-reporter-destination=stdout --test-reporter-destination=stderr \"test/integration/**/*.test.js\"",

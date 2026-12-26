@@ -20,7 +20,7 @@ const migration = '20261012_222007_operator_track_receipt_ledger.sql';
 const rows = async pool => (await pool.query('SELECT * FROM operator_track_receipts ORDER BY import_candidate_id,app_user_id')).rows;
 
 suite('Candidate-owned indexed historical track receipts', () => {
-  before(async () => { runtime = await createPostgresIntegrationRuntime({ config, env: {} }); }, { timeout: config.suiteSetupTimeoutMs });
+  before(async () => { runtime = await createPostgresIntegrationRuntime({ config, env: {}, schemaMode: 'empty' }); }, { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
 
   test('pending migration backfills complete supported history without granting malformed or pending receipts', { timeout: config.scenarioTimeoutMs }, async () => runtime.runIsolatedDatabase(async ({ getPoolFn }) => {

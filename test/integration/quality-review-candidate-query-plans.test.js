@@ -17,7 +17,7 @@ import { createImportCandidateQualityReviewCandidateStore } from '../../src/serv
 
 const config = resolveIntegrationTestRuntimeConfig(); let runtime; let upgradedDefinition;
 suite('Quality-review candidate access plans and additive schema adoption', () => {
-  before(async () => { runtime = await createPostgresIntegrationRuntime(); }, { timeout: config.suiteSetupTimeoutMs });
+  before(async () => { runtime = await createPostgresIntegrationRuntime({ schemaMode: 'empty' }); }, { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
   test('a populated prior schema upgrades and preserves ordered choices across custom/generic read/lock plans', { timeout: config.scenarioTimeoutMs }, async () => {
     await runtime.runIsolatedDatabase(async ({ getPoolFn }) => {

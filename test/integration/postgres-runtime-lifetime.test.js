@@ -39,7 +39,7 @@ for (const schemaMode of ['empty', 'migration_template']) {
     const absent = async name => (await observer.query('SELECT EXISTS (SELECT FROM pg_database WHERE datname=$1) AS present', [name])).rows[0].present === false;
     await withWorkerTaskCleanup(async () => {
       assert.equal(config.useContainerReuse, false);
-      runtime = await createPostgresIntegrationRuntime({ config, env: { HARMONIARR_INTEGRATION_SERVER_DIAGNOSTICS: 'off' },
+      runtime = await createPostgresIntegrationRuntime({ config, server: 'own', env: { HARMONIARR_INTEGRATION_SERVER_DIAGNOSTICS: 'off' },
         phaseObserver: { ...baseObserver, measure: (phase, run) => {
           if (phase === 'container_stop') stops++; return baseObserver.measure(phase, run);
         } },

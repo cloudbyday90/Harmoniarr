@@ -115,7 +115,7 @@ test('lost parent source acknowledgement retains the same identity for cleanup a
 test('one preparation publishes only clone contexts and closes the private pool before sealing', async () => {
   const f = fixture(); const owner = await createPreparedPostgresTemplate(f.input);
   try {
-    assert.deepEqual(Object.keys(owner).sort(), ['cleanup', 'runIsolatedDatabase', 'schemaMode']);
+    assert.deepEqual(Object.keys(owner).sort(), ['cleanup', 'identity', 'runIsolatedDatabase', 'schemaMode']);
     const endIndex = f.events.findIndex((event) => event.kind === 'pool_end');
     const sealIndex = f.events.findIndex((event) => event.kind === 'query' && /^ALTER DATABASE/u.test(event.sql));
     assert.equal(endIndex >= 0 && endIndex < sealIndex, true);
@@ -134,6 +134,41 @@ test('one preparation publishes only clone contexts and closes the private pool 
   assert.equal(f.databases.size, 0);
   assert.equal(JSON.stringify(f.records).includes('private-'), false);
   assert.equal(JSON.stringify(f.records).includes(sourceName), false);
+});
+
+test('a later file copies the shared source without preparing it again, and never drops it', async () => {
+  const f = fixture(); const first = await createPreparedPostgresTemplate(f.input);
+  try {
+    assert.equal(first.identity.databaseName, sourceName);
+    assert.equal(first.identity.oid, f.databases.get(sourceName).oid);
+    assert.match(first.identity.fingerprint, /^[a-f0-9]{64}$/u);
+    const { databaseName: _unused, ...input } = f.input; let copy;
+    const later = await createPreparedPostgresTemplate({ ...input, sharedTemplate: first.identity });
+    assert.deepEqual(later.identity, first.identity);
+    await later.runIsolatedDatabase(async ({ databaseName, schemaMode }) => { copy = { databaseName, schemaMode }; });
+    assert.equal(copy.schemaMode, 'migration_template'); assert.notEqual(copy.databaseName, sourceName);
+    await later.cleanup();
+    assert.equal(f.preparationCount(), 1);
+    assert.deepEqual([...f.databases.keys()], [sourceName]);
+    assert.deepEqual(destructiveSourceQueries(f), []);
+  } finally { await first.cleanup(); }
+  assert.equal(f.databases.size, 0);
+});
+
+test('a shared source that changed, disappeared or was replaced is refused and left alone', async () => {
+  const f = fixture(); const first = await createPreparedPostgresTemplate(f.input);
+  const { databaseName: _unused, ...input } = f.input;
+  const attach = (changes = {}) => createPreparedPostgresTemplate({ ...input, sharedTemplate: { ...first.identity, ...changes } });
+  try {
+    await assert.rejects(attach({ fingerprint: '0'.repeat(64) }), { code: 'fixture_template_fingerprint_changed' });
+    await assert.rejects(attach({ oid: '999' }), { code: 'fixture_template_identity_changed' });
+    await assert.rejects(attach({ databaseName: 'missing_source' }), { code: 'fixture_template_identity_changed' });
+    f.driftInputs();
+    await assert.rejects(attach(), { code: 'fixture_template_fingerprint_changed' });
+    assert.equal(f.databases.has(sourceName), true); assert.equal(f.preparationCount(), 1);
+    assert.deepEqual(destructiveSourceQueries(f), []);
+    assert.equal(f.events.at(-1).kind, 'admin_end');
+  } finally { await first.cleanup(); }
 });
 
 test('preparation failure never publishes a source and preserves its identity through secondary cleanup failure', async () => {

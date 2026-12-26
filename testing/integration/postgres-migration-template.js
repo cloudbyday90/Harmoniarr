@@ -26,6 +26,7 @@ export async function createPreparedPostgresTemplate({
   createPool = (config) => new pg.Pool({ ...buildPoolConfig(env), ...config }),
   adminClientFactory = (config) => new pg.Client(config),
   databaseName,
+  sharedTemplate = null,
   loadInputsFn = loadMigrationTemplateInputs,
   prepareDatabaseFn = prepareMigrationTemplateDatabase,
   withTemporaryPostgresDatabaseFn = withTemporaryPostgresDatabase,
@@ -35,8 +36,10 @@ export async function createPreparedPostgresTemplate({
 } = {}) {
   assertNotAborted(signal);
   env = Object.freeze({ ...env });
-  const parent = parentClientFactory({ env });
+  // The full run owns the shared source. This process only copies it.
+  const parent = sharedTemplate ? null : parentClientFactory({ env });
   if (parent && databaseName !== undefined) throw parentPostgresClientError('fixture_parent_named_database_forbidden');
+  databaseName = sharedTemplate?.databaseName ?? databaseName;
   databaseName ??= parent ? await parent.reserve('template') : `harmoniarr_template_${randomUUID().replaceAll('-', '')}`;
   if ([createPool, adminClientFactory, loadInputsFn, prepareDatabaseFn, withTemporaryPostgresDatabaseFn]
     .some((fn) => typeof fn !== 'function')) throw new TypeError('Invalid template fixture dependencies');
@@ -46,6 +49,7 @@ export async function createPreparedPostgresTemplate({
   let fingerprint; let inputs; let profile;
   let registered = false;
   const dropSource = async () => {
+    if (sharedTemplate) return;
     if (!oid) throw templateRefusal('fixture_template_cleanup_incomplete');
     if (parent) {
       if (!registered) { await parent.commit(databaseName, oid); registered = true; }
@@ -61,11 +65,16 @@ export async function createPreparedPostgresTemplate({
     await phaseObserver.measure('pool_close', () => closingPool.end());
   };
 
-  try {
-    inputs = await loadInputsFn();
+  async function attachSharedSource() {
+    await phaseObserver.measure('template_verify', async () => {
+      const source = await store.assertSealed(databaseName, sharedTemplate.oid);
+      oid = source.oid;
+      fingerprint = buildMigrationTemplateFingerprint({ inputs, databaseProfile: templateDatabaseProfile(source) });
+      if (fingerprint !== sharedTemplate.fingerprint) throw templateRefusal('fixture_template_fingerprint_changed');
+    });
     assertNotAborted(signal);
-    await phaseObserver.measure('database_connect', () => adminClient.connect());
-    assertNotAborted(signal);
+  }
+  async function prepareSource() {
     await phaseObserver.measure('database_create', () => store.create(databaseName));
     created = true;
     const initial = await store.inspect(databaseName);
@@ -92,6 +101,14 @@ export async function createPreparedPostgresTemplate({
       throw templateRefusal('fixture_template_fingerprint_changed');
     }
     assertNotAborted(signal);
+  }
+
+  try {
+    inputs = await loadInputsFn();
+    assertNotAborted(signal);
+    await phaseObserver.measure('database_connect', () => adminClient.connect());
+    assertNotAborted(signal);
+    await (sharedTemplate ? attachSharedSource() : prepareSource());
   } catch (primaryError) {
     await closePool().catch(() => {});
     if (created) await phaseObserver.measure('template_drop', async () => {
@@ -105,6 +122,7 @@ export async function createPreparedPostgresTemplate({
   const active = new Set(); let closed = false; let cleanupPromise;
   const owner = {
     schemaMode: 'migration_template',
+    identity: Object.freeze({ databaseName, oid, fingerprint }),
     async runIsolatedDatabase(run, { phaseObserver: observer = phaseObserver.child(), signal: caseSignal, onFailure = null } = {}) {
       if (closed) throw templateRefusal('fixture_template_closed');
       if (typeof run !== 'function') throw new TypeError('Template scenario requires a callback');

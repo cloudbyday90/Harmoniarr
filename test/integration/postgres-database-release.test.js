@@ -30,7 +30,7 @@ async function roleOid(name) {
 
 suite('strict shared database release with native permission refusal', () => {
   before(async () => {
-    server = await createPostgresIntegrationRuntime({ config, env: {}, failureEvidenceFactory: options => {
+    server = await createPostgresIntegrationRuntime({ config, env: {}, server: 'own', failureEvidenceFactory: options => {
       connectionConfig = options.connectionConfig; return createPostgresFailureEvidence(options);
     } });
     admin = new pg.Client({ ...connectionConfig, connectionTimeoutMillis: config.poolConnectionTimeoutMs });

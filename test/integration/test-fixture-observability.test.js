@@ -20,7 +20,7 @@ const environment = (config) => ({ PGDATABASE: config.database, PGMAINTENANCE_DB
   PGHOST: config.host, PGUSER: config.user, PGPASSWORD: config.password, PGPORT: String(config.port) });
 
 suite('Observed fixture phases retain PostgreSQL ownership and cooperative cleanup', () => {
-  before(async () => { runtime = await createPostgresIntegrationRuntime({ phaseObserver }); });
+  before(async () => { runtime = await createPostgresIntegrationRuntime({ phaseObserver, server: 'own' }); });
   after(async () => { await runtime?.cleanup(); });
 
   test('an existing database survives a refused creation with its live connection and row intact', async () => {

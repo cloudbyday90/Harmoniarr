@@ -16,7 +16,7 @@ const active = new Set();
 let runtime;
 
 before(async () => {
-  runtime = await createIntegrationAppRuntime({ config });
+  runtime = await createIntegrationAppRuntime({ config, schemaMode: 'empty' });
 }, { timeout: config.suiteSetupTimeoutMs });
 
 after(async () => {

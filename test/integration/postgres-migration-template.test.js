@@ -85,7 +85,7 @@ function skipIfUnavailable(t) {
 suite('Owned migration-only PostgreSQL templates', () => {
   before(async () => {
     try {
-      runtime = await createPostgresIntegrationRuntime({ config });
+      runtime = await createPostgresIntegrationRuntime({ config, server: 'own' });
       await runtime.runIsolatedDatabase(async ({ databaseConfig }) => {
         env = { PGHOST: databaseConfig.host, PGPORT: String(databaseConfig.port),
           PGUSER: databaseConfig.user, PGPASSWORD: databaseConfig.password,

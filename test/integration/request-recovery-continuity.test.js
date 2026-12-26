@@ -22,7 +22,7 @@ let unavailableReason;
 
 suite('request recovery continuity domain verification', () => {
   before(async () => {
-    try { runtime = await createPostgresIntegrationRuntime({ config }); }
+    try { runtime = await createPostgresIntegrationRuntime({ config, schemaMode: 'empty' }); }
     catch (error) {
       if (!isSkippableIntegrationRuntimeError(error)) throw error;
       unavailableReason = toIntegrationRuntimeUnavailableReason(error);

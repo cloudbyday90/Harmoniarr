@@ -13,7 +13,7 @@ const config = resolveIntegrationTestRuntimeConfig();
 let runtime;
 
 suite('Reviewed PostgreSQL query and serialization contracts', () => {
-  before(async t => { runtime = await createPostgresIntegrationRuntime({ config, env: {}, signal: t.signal }); },
+  before(async t => { runtime = await createPostgresIntegrationRuntime({ config, env: {}, server: 'own', signal: t.signal }); },
     { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
 

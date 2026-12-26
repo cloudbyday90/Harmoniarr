@@ -28,7 +28,7 @@ const negatives = async c => (await c.pool.query('SELECT * FROM operator_track_r
 const scenario = (t, run) => withLibraryScanCatalogueScenario(runtime, t, async context => run(await seedScanReceiptFixture(context)));
 
 suite('Original scan acquisition owns negative private receipt observations', () => {
-  before(async () => { runtime = await createPostgresIntegrationRuntime({ config, env: {} }); }, { timeout: config.suiteSetupTimeoutMs });
+  before(async () => { runtime = await createPostgresIntegrationRuntime({ config, env: {}, schemaMode: 'empty' }); }, { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
 
   test('actual worker records one missing revision and retains history, peer and bounded event', { timeout: config.scenarioTimeoutMs }, async t => scenario(t, async c => {

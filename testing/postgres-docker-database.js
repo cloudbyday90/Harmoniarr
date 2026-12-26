@@ -9,6 +9,9 @@
 import pg from 'pg';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import { attachPoolErrorHandler } from '../src/server/database.js';
+import { withPostgresIntegrationRuntime } from './postgres-integration-runtime.js';
+import { resolveIntegrationTestRuntimeConfig } from './integration/runtime-config.js';
+import { readSharedTestDatabase, selectSharedTestDatabase } from './integration/shared-test-database.js';
 
 const { Pool } = pg;
 
@@ -49,17 +52,38 @@ function resolveContainerConfig(container) {
   };
 }
 
+// node-postgres opens up to ten connections by default, and these tests rely on more than two.
+const sharedPoolMax = 10;
+const createDefaultContainer = (postgresImage) => new PostgreSqlContainer(postgresImage);
+
 export async function withDockerizedPostgresDatabase({
-  containerFactory = (postgresImage) => new PostgreSqlContainer(postgresImage),
+  containerFactory = createDefaultContainer,
   createPool = (config) => new Pool(config),
   database = 'harmoniarr',
   image = process.env.HARMONIARR_SCHEMA_POSTGRES_IMAGE ?? defaultSchemaPostgresImage,
   password = 'harmoniarr',
   run,
+  sharedDatabase = readSharedTestDatabase(),
   username = 'harmoniarr',
+  withPostgresIntegrationRuntimeFn = withPostgresIntegrationRuntime,
 } = {}) {
   if (typeof run !== 'function') {
     throw new Error('run is required');
+  }
+
+  if (selectSharedTestDatabase({ sharedDatabase, ownsServer: containerFactory !== createDefaultContainer })) {
+    return withPostgresIntegrationRuntimeFn({
+      config: { ...resolveIntegrationTestRuntimeConfig(), poolMax: sharedPoolMax },
+      env: {},
+      sharedDatabase,
+      run: ({ databaseConfig, databaseName, getPoolFn }) => run({
+        databaseConfig,
+        databaseName,
+        env: buildDockerPostgresEnv({ ...databaseConfig, username: databaseConfig.user }),
+        getPoolFn,
+        image,
+      }),
+    });
   }
 
   let container = null;

@@ -21,7 +21,7 @@ let unavailableReason = null;
 
 suite('Missing Music bounded PostgreSQL pagination', () => {
   before(async () => {
-    try { runtime = await createPostgresIntegrationRuntime({ config }); }
+    try { runtime = await createPostgresIntegrationRuntime({ config, schemaMode: 'empty' }); }
     catch (error) {
       if (!isSkippableIntegrationRuntimeError(error)) throw error;
       unavailableReason = toIntegrationRuntimeUnavailableReason(error);

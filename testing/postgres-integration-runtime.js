@@ -18,6 +18,7 @@ import { buildIntegrationPoolConfig } from './integration/pool-policy.js';
 import { observeFixturePoolCheckouts, resolveFixtureCheckoutMode } from './integration/fixture-pool-checkout.js';
 import { supportsPostgresStartupImage, postgresStartupCommand } from './integration/postgres-startup-config.js';
 import { createFixtureRuntimeLifetime } from './integration/fixture-runtime-lifetime.js';
+import { readSharedTestDatabase, selectSharedTestDatabase } from './integration/shared-test-database.js';
 
 const { Pool } = pg;
 
@@ -49,13 +50,13 @@ function createDefaultPostgresContainer(config, { startupLogging = false } = {})
   return container;
 }
 
-async function createDatabaseRuntime({ config, env, source, phaseObserver, schemaMode, signal,
+async function createDatabaseRuntime({ config, env, source, phaseObserver, schemaMode, sharedTemplate, signal,
   closeServer, createPreparedPostgresTemplateFn, withTemporaryPostgresDatabaseFn, failureEvidence,
   checkoutMode, checkoutRecord, startupLogging = false }) {
   const createPool = createPoolFactory(env, config);
   const prepared = schemaMode === 'migration_template'
     ? await createPreparedPostgresTemplateFn({ env, createPool, phaseObserver: phaseObserver.child(), signal,
-      withTemporaryPostgresDatabaseFn })
+      withTemporaryPostgresDatabaseFn, ...(sharedTemplate ? { sharedTemplate } : {}) })
     : null;
   const lifetime = createFixtureRuntimeLifetime(); let cleanupPromise;
   return {
@@ -113,11 +114,17 @@ export async function createPostgresIntegrationRuntime({
   phaseObserver = createIntegrationFixturePhaseObserver({ env }),
   withTemporaryPostgresDatabaseFn = withTemporaryPostgresDatabase,
   createPreparedPostgresTemplateFn = createPreparedPostgresTemplate,
-  schemaMode = 'empty',
+  sharedDatabase = readSharedTestDatabase(),
+  server,
+  schemaMode,
   signal,
   failureEvidenceFactory = createPostgresFailureEvidence,
   checkoutRecord = null,
 } = {}) {
+  const borrowed = hasConfiguredPostgresAdminConnection(env);
+  const shared = selectSharedTestDatabase({ sharedDatabase, server,
+    ownsServer: borrowed || config.useContainerReuse || createPostgresContainer !== createDefaultPostgresContainer });
+  schemaMode ??= shared ? 'migration_template' : 'empty';
   if (!['empty', 'migration_template'].includes(schemaMode)) throw new TypeError('Invalid PostgreSQL fixture schema mode');
   if (signal?.aborted) throw signal.reason;
   const evidenceMode = env.HARMONIARR_INTEGRATION_SERVER_DIAGNOSTICS ?? 'failures';
@@ -126,12 +133,12 @@ export async function createPostgresIntegrationRuntime({
   if (checkoutRecord !== null && typeof checkoutRecord !== 'function') throw new TypeError('Invalid fixture checkout sink');
   const fresh = createPostgresContainer === createDefaultPostgresContainer && !config.useContainerReuse;
   const startupLogging = fresh && evidenceMode === 'failures' && checkoutMode !== 'off' && supportsPostgresStartupImage(config.postgresImage);
-  const borrowed = hasConfiguredPostgresAdminConnection(env);
-  const source = borrowed ? 'external_postgres' : 'testcontainer_postgres';
+  const source = borrowed || shared ? 'external_postgres' : 'testcontainer_postgres';
   let closeServer = async () => {}; let runtime;
   try {
     let runtimeEnv = env; let ownedEvidence;
-    if (!borrowed) {
+    if (shared) runtimeEnv = shared.server;
+    else if (!borrowed) {
       const container = await phaseObserver.measure('container_start', () => createPostgresContainer(config, { startupLogging }).start());
       closeServer = () => phaseObserver.measure('container_stop', () => container.stop({ timeout: config.containerStopTimeoutMs }));
       if (signal?.aborted) throw signal.reason;
@@ -147,8 +154,8 @@ export async function createPostgresIntegrationRuntime({
         connectionConfig: buildPostgresAdminConnectionConfig(runtimeEnv) };
     }
     runtime = await createDatabaseRuntime({ config, env: runtimeEnv, source, phaseObserver,
-      schemaMode, signal, closeServer, createPreparedPostgresTemplateFn, withTemporaryPostgresDatabaseFn,
-      checkoutMode, checkoutRecord, startupLogging: !borrowed && startupLogging,
+      schemaMode, sharedTemplate: shared?.template, signal, closeServer, createPreparedPostgresTemplateFn,
+      withTemporaryPostgresDatabaseFn, checkoutMode, checkoutRecord, startupLogging: !borrowed && !shared && startupLogging,
       failureEvidence: failureEvidenceFactory({ mode: evidenceMode, source, ...ownedEvidence }) });
     if (signal?.aborted) throw signal.reason;
     return runtime;
@@ -168,7 +175,9 @@ export async function withPostgresIntegrationRuntime({
   run,
   withTemporaryPostgresDatabaseFn = withTemporaryPostgresDatabase,
   createPreparedPostgresTemplateFn = createPreparedPostgresTemplate,
-  schemaMode = 'empty',
+  sharedDatabase = readSharedTestDatabase(),
+  server,
+  schemaMode,
   signal,
 } = {}) {
   if (typeof run !== 'function') {
@@ -182,6 +191,8 @@ export async function withPostgresIntegrationRuntime({
     phaseObserver,
     withTemporaryPostgresDatabaseFn,
     createPreparedPostgresTemplateFn,
+    sharedDatabase,
+    server,
     schemaMode,
     signal,
   });

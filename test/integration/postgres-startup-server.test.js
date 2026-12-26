@@ -38,7 +38,7 @@ function assertAssociated() {
 
 suite('Owned PostgreSQL server startup capture', () => {
   before(async () => {
-    reset(); runtime = await createPostgresIntegrationRuntime({ config, env: {}, checkoutRecord: recordCheckout,
+    reset(); runtime = await createPostgresIntegrationRuntime({ config, env: {}, server: 'own', checkoutRecord: recordCheckout,
       failureEvidenceFactory: input => {
         options = input; evidence = createPostgresFailureEvidence({ ...input, onRecord: value => {
           if (inspectedPool) assert.equal(inspectedPool.ending, false); serverRecords.push(value);

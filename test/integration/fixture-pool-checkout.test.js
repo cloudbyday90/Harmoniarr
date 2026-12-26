@@ -42,7 +42,7 @@ function reset() { checkouts = []; servers = []; primary = undefined; poolUnderT
 
 suite('Owned fixture checkout capture across direct migration and later discovery claims', () => {
   before(async () => {
-    reset(); runtime = await createPostgresIntegrationRuntime({ config, env: {}, checkoutRecord: publishCheckout,
+    reset(); runtime = await createPostgresIntegrationRuntime({ config, env: {}, server: 'own', checkoutRecord: publishCheckout,
       failureEvidenceFactory: options => {
         const evidence = createPostgresFailureEvidence({ ...options,
           onRecord: record => { assert.equal(poolUnderTest.ending, false); servers.push(record); },

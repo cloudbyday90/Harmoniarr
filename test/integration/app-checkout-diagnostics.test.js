@@ -22,7 +22,7 @@ let runtime;
 const capture = records => record => { records.push(record); process.stdout.write(`${poolCheckoutMarker}${JSON.stringify(record)}\n`); };
 
 suite('app fixture first-checkout diagnostics', () => {
-  before(async () => { runtime = await createPostgresIntegrationRuntime({ config, env: {} }); },
+  before(async () => { runtime = await createPostgresIntegrationRuntime({ config, env: {}, server: 'own' }); },
     { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
 

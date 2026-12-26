@@ -16,7 +16,7 @@ import { qualifyCandidateSearchRevisions } from '../../testing/server/candidate-
 
 const config = resolveIntegrationTestRuntimeConfig(); let runtime;
 suite('Durable candidate search revisions', () => {
-  before(async () => { runtime = await createPostgresIntegrationRuntime(); }, { timeout: config.suiteSetupTimeoutMs });
+  before(async () => { runtime = await createPostgresIntegrationRuntime({ schemaMode: 'empty' }); }, { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
   test('populated upgrade backfills every source and installs enabled anchored guards atomically', { timeout: config.scenarioTimeoutMs }, async () => {
     await runtime.runIsolatedDatabase(async ({ getPoolFn }) => {

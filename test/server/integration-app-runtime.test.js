@@ -33,6 +33,16 @@ function runtimeFixture({ prepareError = null, cleanupError = null } = {}) {
   };
 }
 
+test('an app test can ask to start from an empty database', async () => {
+  for (const schemaMode of ['empty', undefined]) {
+    const f = runtimeFixture(); const { postgresRuntimeFactory } = f.options; let asked;
+    const runtime = await createIntegrationAppRuntime({ ...f.options, schemaMode,
+      postgresRuntimeFactory: async (input) => { asked = input.schemaMode; return postgresRuntimeFactory(input); } });
+    await runtime.cleanup();
+    assert.equal(asked, schemaMode);
+  }
+});
+
 test('app fixture emits separate setup, HTTP, work and teardown phases without its private configuration', async () => {
   const f = runtimeFixture(); const runtime = await createIntegrationAppRuntime(f.options);
   try {
