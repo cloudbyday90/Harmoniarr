@@ -14,6 +14,7 @@ import { createOperatorArtistMonitoringStore } from '../metadata/operator-artist
 import { createOperatorReleaseGroupSelectionStore } from '../metadata/operator-release-group-selection-store.js';
 import { createOperatorTrackOverrideStore } from '../metadata/operator-track-override-store.js';
 import { createLibraryReleaseReconciliationStore } from './library-release-reconciliation-store.js';
+import { createLibrarySongPresenceStore } from './library-song-presence-store.js';
 import { createLibraryWantedReleaseProjectionService } from './library-wanted-release-projection-service.js';
 import { captureWantedSource } from './library-wanted-release-reconciliation-policy.js';
 import { createWantedReceiptVerificationService } from './library-wanted-receipt-verification-service.js';
@@ -34,6 +35,8 @@ export function createLibraryWantedReleaseReader({
   listLibraryReleaseReconciliationsByMetadataReleaseIds = null,
   libraryWantedReleaseProjectionService = createLibraryWantedReleaseProjectionService(),
   listTrackFulfillment = null,
+  listSongsInLibrary = createLibrarySongPresenceStore().listSongsInLibrary,
+  listSongRequests = createOperatorTrackAcquisitionStore().readParticipantRequests,
   fingerprintTrackFile = fingerprintOperatorTrackFile,
   resolvePrivateTrackRoot,
   groupReceiptVerification,
@@ -91,6 +94,10 @@ export function createLibraryWantedReleaseReader({
       const trackSources = [];
       verificationObserver.increment('receiptRows', receipts.length);
       const desired = libraryWantedReleaseProjectionService.projectWantedReleases({ appUserId, ...inputs, libraryReleaseReconciliations: availability });
+      const songScopes = desired.map(row => row.evidence?.operatorTrackScope).filter(scope => scope?.mode === 'tracks');
+      const songsInLibrary = songScopes.length ? await verificationObserver.measure('songs_read', () => listSongsInLibrary({
+        metadataTrackIds: songScopes.flatMap(scope => scope.tracks.map(track => track.metadataTrackId)), queryable })) : [];
+      const isInLibrary = scope => scope.tracks.every(track => songsInLibrary.includes(track.metadataTrackId));
       const verified = await receiptVerifier.tryVerifyGroup({ receipts, ownerId: appUserId, queryable,
         observer: verificationObserver, rootReadAuthority });
       for (const [index, receipt] of receipts.entries()) {
@@ -99,13 +106,27 @@ export function createLibraryWantedReleaseReader({
         if (!eligible) continue;
         if (available) trackFulfillment.push(receipt);
         if (receipt.wantedReleaseId && receipt.importCandidateId && desired.some(row => isDeepStrictEqual(row.evidence?.operatorTrackScope, receipt.scope))) {
+          const present = available || isInLibrary(receipt.scope);
           trackSources.push({ ownerId: appUserId, mediaRequestId: receipt.sourceMediaRequestId, importCandidateId: receipt.importCandidateId,
-            scope: receipt.scope, available, currentRoot,
-            ...(missing && receipt.scanInvalidation?.libraryPath === receipt.files[0].libraryPath
+            scope: receipt.scope, available: present, currentRoot,
+            ...(!present && missing && receipt.scanInvalidation?.libraryPath === receipt.files[0].libraryPath
               ? { negativeScanRunId: receipt.scanInvalidation.runId, negativeScanAcquisitionId: receipt.scanInvalidation.acquisitionId } : {}) });
         }
       }
-      const source = capture({ ...inputs, libraryReleaseReconciliations: availability, trackFulfillment, trackSources });
+      // Anybody's copy of a song answers this person's request for it.
+      for (const scope of songScopes) {
+        const available = isInLibrary(scope);
+        const requests = await verificationObserver.measure('songs_read', () => listSongRequests({
+          ownerIds: [appUserId], metadataReleaseId: scope.metadataReleaseId, queryable }));
+        for (const { id, evidence } of requests) {
+          if (!isDeepStrictEqual(evidence?.operatorArtistReconciliation?.operatorTrackScope, scope)
+            || trackSources.some(source => source.mediaRequestId === id)) continue;
+          if (available || evidence.operatorTrackSourceLifecycle?.importCandidateId === null) {
+            trackSources.push({ ownerId: appUserId, mediaRequestId: id, importCandidateId: null, scope, available, currentRoot: null });
+          }
+        }
+      }
+      const source = capture({ ...inputs, libraryReleaseReconciliations: availability, trackFulfillment, trackSources, songsInLibrary });
       const wantedReleases = libraryWantedReleaseProjectionService.projectWantedReleases({ appUserId, ...source });
       results.push({ wantedReleases, source });
     }

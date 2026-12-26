@@ -133,6 +133,7 @@ export function buildLibraryWantedReleaseProjection({
   releaseGroupSelections = [],
   trackOverrides = [],
   trackFulfillment = [],
+  songsInLibrary = [],
 } = {}) {
   if (typeof appUserId !== 'string' || appUserId.trim().length < 1) {
     return [];
@@ -175,6 +176,8 @@ export function buildLibraryWantedReleaseProjection({
       && (desiredRelease.operatorTrackScope?.mode === 'tracks' || !isAcquiredReconciliation(reconciliationByReleaseId.get(desiredRelease.metadataReleaseId)))
       && (desiredRelease.isExplicitSelection === true || desiredRelease.eligibleForDownstreamWork === true)
     ))
+    .filter(desiredRelease => desiredRelease.operatorTrackScope?.mode !== 'tracks'
+      || !desiredRelease.operatorTrackScope.tracks.every(track => songsInLibrary.includes(track.metadataTrackId)))
     .filter(desiredRelease => desiredRelease.operatorTrackScope?.mode !== 'tracks' || !trackFulfillment.some(receipt =>
       receipt.ownerId === appUserId && isDeepStrictEqual(receipt.scope, desiredRelease.operatorTrackScope)
       && receipt.files?.length === 1 && isDeepStrictEqual(receipt.files[0].track, desiredRelease.operatorTrackScope.tracks[0])))

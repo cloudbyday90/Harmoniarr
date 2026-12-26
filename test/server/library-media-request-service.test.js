@@ -148,6 +148,26 @@ test('a request with no exact album match needs review instead of pretending to 
   assert.ok(created.every(({ matchedMetadataReleaseId }) => matchedMetadataReleaseId === null));
 });
 
+test('a song typed into the form is not fetched when the library already has it', async () => {
+  for (const [inLibrary, requestState] of [[true, 'already_exists'], [false, 'needs_fetch']]) {
+    const created = []; const asked = []; let searches = 0;
+    const service = createLibraryMediaRequestService({
+      mediaRequestStore: {
+        createMediaRequest: async (request) => { created.push(request); return { ...request, id: 'request-song', requestedForUser: { id: 'user-1' } }; },
+        findActiveDuplicateRequest: async () => null,
+      },
+      releaseResolver: { resolveRelease: async () => ({ evidence: {}, release: { metadataReleaseGroupId: 'album-1', metadataReleaseId: 'edition-1', musicbrainzReleaseId: askedEditionId } }) },
+      releaseAvailabilityStore: { getReleaseAvailability: async () => ({ reconciliationStatus: 'partial' }) },
+      songPresenceStore: { hasSongTitle: async (input) => { asked.push(input); return inLibrary; } },
+      onSearchNeededFn: () => { searches += 1; },
+      recordAuditEventFn: async () => {},
+    });
+    await service.createMediaRequest({ actorUserId: 'user-1', payload: { artistName: 'Miles Davis', releaseTitle: 'Kind of Blue', requestKind: 'track', trackTitle: 'So What' } });
+    assert.deepEqual(asked, [{ metadataReleaseId: 'edition-1', trackTitle: 'So What' }]);
+    assert.equal(created[0].requestState, requestState);
+    assert.equal(searches, inLibrary ? 0 : 1);
+  }
+});
 test('album lookup failures reach the person with their own message', async () => {
   for (const [status, code] of [[503, 'media_request_metadata_unavailable'], [404, 'media_request_release_not_found']]) {
     const service = createLibraryMediaRequestService({

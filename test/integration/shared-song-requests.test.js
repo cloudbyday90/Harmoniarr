@@ -1,0 +1,180 @@
+/*
+ * Harmoniarr - Soulseek-native music library management
+ * Copyright (C) 2026 Harmoniarr Contributors
+ * This program is free software: licensed under GPL-3.0-or-later.
+ * See LICENSE for details.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, suite, test } from 'node:test';
+import { createApp } from '../../src/server/app.js';
+import { getPool } from '../../src/server/database.js';
+import { createLibraryDiscoveryRequestService } from '../../src/server/library/library-discovery-request-service.js';
+import { createLibrarySongPresenceStore } from '../../src/server/library/library-song-presence-store.js';
+import { createLibraryWantedReleaseService } from '../../src/server/library/library-wanted-release-service.js';
+import { createOperationQueueHandlers } from '../../src/server/operation-queue-handlers.js';
+import { createOperationQueueStore } from '../../src/server/operation-queue-store.js';
+import { hashPassword } from '../../src/server/security.js';
+import { defaultOperatorArtistMonitoringPolicy } from '../../src/server/metadata/operator-artist-monitoring-policy.js';
+import { createOperatorArtistSaveService } from '../../src/server/metadata/operator-artist-save-service.js';
+import { withIntegrationApp } from '../../testing/integration/app-runtime.js';
+import { loginWithPassword } from '../../testing/integration/auth-helpers.js';
+import { executeOperatorReconciliationFixtureRun } from '../../testing/integration/operator-reconciliation-execution-fixture.js';
+import { seedOperatorReconciliationLifetimeRun } from '../../testing/integration/operator-reconciliation-lifetime-fixture.js';
+import { resolveIntegrationTestRuntimeConfig } from '../../testing/integration/runtime-config.js';
+import { createPostgresIntegrationRuntime } from '../../testing/postgres-integration-runtime.js';
+
+const config = resolveIntegrationTestRuntimeConfig();
+let postgres;
+
+/** One album with three songs, and two people who can each choose one of them. */
+async function seedSongs() {
+  const { metadata, run, user: alice, other: bob } = await seedOperatorReconciliationLifetimeRun();
+  const pool = getPool();
+  // Nobody follows the artist or has a check waiting until they choose a song.
+  await pool.query("UPDATE operation_runs SET status='cancelled' WHERE id=$1", [run.id]);
+  await pool.query('UPDATE operator_artist_monitoring SET is_monitored=FALSE');
+  const addRecording = async title => (await pool.query(`INSERT INTO metadata_recordings(source_provider,source_recording_id,musicbrainz_recording_id,title)
+    VALUES('musicbrainz',$1::text,$1::uuid,$2) RETURNING id,musicbrainz_recording_id AS mbid`, [randomUUID(), title])).rows[0];
+  const addSong = async (mediumId, position, title, recording) => ({ position, title, recording,
+    id: (await pool.query(`INSERT INTO metadata_tracks(metadata_medium_id,metadata_recording_id,position,title,length_ms)
+      VALUES($1,$2,$3,$4,2000) RETURNING id`, [mediumId, recording.id, position, title])).rows[0].id });
+  const first = (await pool.query(`SELECT tracks.id,tracks.title,tracks.position,recordings.id AS recording_id,recordings.musicbrainz_recording_id AS mbid
+    FROM metadata_tracks tracks JOIN metadata_recordings recordings ON recordings.id=tracks.metadata_recording_id WHERE tracks.id=$1`, [metadata.metadataTrackId])).rows[0];
+  const songs = [{ id: first.id, title: first.title, position: first.position, recording: { id: first.recording_id, mbid: first.mbid } }];
+  for (const [index, title] of ['Second song', 'Third song'].entries()) {
+    songs.push(await addSong(metadata.metadataMediumId, index + 2, title, await addRecording(title)));
+  }
+  await pool.query('UPDATE metadata_releases SET track_count=3 WHERE id=$1', [metadata.metadataReleaseId]);
+  const rootId = (await pool.query("INSERT INTO library_roots(name,path,canonical_path) VALUES('Music','/music','/music') RETURNING id")).rows[0].id;
+  const saves = createOperatorArtistSaveService({ getOperatorArtistProjection: async () => null, startMetadataArtistRefresh: async () => ({ accepted: true }) });
+  const wanted = createLibraryWantedReleaseService({ assertMaintenanceWriteAllowed: async () => {} });
+  const discovery = createLibraryDiscoveryRequestService();
+  const count = async table => (await pool.query(`SELECT COUNT(*)::int AS count FROM ${table}`)).rows[0].count;
+
+  return { addSong, alice, bob, metadata, pool, songs,
+    async choose(person, song) {
+      const saved = await saves.saveOperatorArtist({ appUserId: person.id, metadataArtistId: metadata.metadataArtistId,
+        expectedSnapshotRevision: person === alice ? 1 : 0, draft: {
+          monitoring: { ...defaultOperatorArtistMonitoringPolicy, isMonitored: true, monitoredReleaseGroupTypes: ['album'],
+            releaseScope: 'track_only', wantedAutomationMode: 'manual_only', selectionSourceMode: 'policy_plus_overrides' },
+          releaseGroupSelections: [], trackOverrides: [{ metadataReleaseGroupId: metadata.metadataReleaseGroupId,
+            metadataReleaseId: metadata.metadataReleaseId, recordingMbid: song.recording.mbid, mediumPosition: 1,
+            trackPosition: song.position, isDesired: true, remapStatus: 'resolved' }] } });
+      await executeOperatorReconciliationFixtureRun(saved.reconciliation.run);
+    },
+    /** What a library scan records for a file it recognises. */
+    async addToLibrary(song, { matchStatus = 'matched', releaseId = metadata.metadataReleaseId } = {}) {
+      const name = `${randomUUID()}.flac`;
+      const fileId = (await pool.query(`INSERT INTO library_files(library_root_id,canonical_path,relative_path,filename,extension,size_bytes)
+        VALUES($1,$2,$3,$3,'flac',1) RETURNING id`, [rootId, `/music/${name}`, name])).rows[0].id;
+      await pool.query(`INSERT INTO library_file_matches(library_file_id,metadata_release_group_id,metadata_release_id,metadata_track_id,
+        metadata_recording_id,match_status,confidence,matched_by) VALUES($1,$2,$3,$4,$5,$6,'high','test')`,
+      [fileId, metadata.metadataReleaseGroupId, releaseId, song.id, song.recording.id, matchStatus]);
+      return fileId;
+    },
+    removeFromLibrary: fileId => pool.query("UPDATE library_files SET deleted_at=NOW() WHERE id=$1", [fileId]),
+    async recheck() { await wanted.reconcileWantedReleases(); await discovery.reconcileDiscoveryRequests(); },
+    async state() {
+      const requests = (await pool.query('SELECT requested_for_user_id,request_state FROM media_requests')).rows;
+      const of = person => requests.filter(row => row.requested_for_user_id === person.id).map(row => row.request_state);
+      return { alice: of(alice), bob: of(bob), searches: await count('library_discovery_requests'), wanted: await count('library_wanted_releases') };
+    },
+    events: async type => (await pool.query('SELECT COUNT(*)::int AS count FROM media_request_events WHERE event_type=$1', [type])).rows[0].count,
+  };
+}
+
+suite('One song, one download, whoever asks', () => {
+  before(async () => { postgres = await createPostgresIntegrationRuntime({ config, env: {} }); }, { timeout: config.suiteSetupTimeoutMs });
+  after(async () => { await postgres?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
+  const scenario = (name, run) => test(name, { timeout: config.scenarioTimeoutMs }, async () => { let application; return withIntegrationApp({ config,
+    createAppFn: options => { application = createApp(options); return application; },
+    withPostgresIntegrationRuntimeFn: ({ run: work, phaseObserver }) => postgres.runIsolatedDatabase(work, { phaseObserver }),
+    run: async ({ client }) => run(await seedSongs(), client, application) }); });
+
+  scenario('a song that is already in the library is never searched for', async c => {
+    await c.addToLibrary(c.songs[0]);
+    await c.choose(c.bob, c.songs[0]);
+    assert.deepEqual(await c.state(), { alice: [], bob: ['already_exists'], searches: 0, wanted: 0 });
+    await c.recheck(); await c.recheck();
+    assert.deepEqual(await c.state(), { alice: [], bob: ['already_exists'], searches: 0, wanted: 0 });
+    assert.equal(await c.events('operator_track_source_retired'), 0, 'Checking again changes nothing');
+  });
+
+  scenario('two people asking for one song share a search, and both are done when it arrives', async c => {
+    await c.choose(c.alice, c.songs[0]); await c.choose(c.bob, c.songs[0]); await c.recheck();
+    assert.deepEqual(await c.state(), { alice: ['needs_fetch'], bob: ['needs_fetch'], searches: 1, wanted: 2 });
+    const fileId = await c.addToLibrary(c.songs[0]); await c.recheck();
+    const done = { alice: ['already_exists'], bob: ['already_exists'], searches: 0, wanted: 0 };
+    assert.deepEqual(await c.state(), done);
+    await c.recheck();
+    assert.equal(await c.events('operator_track_source_retired'), 2);
+
+    await c.removeFromLibrary(fileId); await c.recheck();
+    assert.deepEqual(await c.state(), { alice: ['needs_fetch'], bob: ['needs_fetch'], searches: 1, wanted: 2 });
+    await c.recheck();
+    assert.equal(await c.events('operator_track_source_reopened'), 2);
+    await c.addToLibrary(c.songs[0]); await c.recheck();
+    assert.deepEqual(await c.state(), done);
+  });
+
+  scenario('another song, or an unsure match, does not count as the song', async c => {
+    await c.addToLibrary(c.songs[1]); await c.addToLibrary(c.songs[0], { matchStatus: 'ambiguous' });
+    await c.choose(c.bob, c.songs[0]); await c.recheck();
+    assert.deepEqual(await c.state(), { alice: [], bob: ['needs_fetch'], searches: 1, wanted: 1 });
+  });
+
+  scenario('the same recording counts from another edition of the album, but not from another place on this one', async c => {
+    const repeated = await c.addSong(c.metadata.metadataMediumId, 4, 'First song again', c.songs[0].recording);
+    const presence = createLibrarySongPresenceStore();
+    const present = () => presence.listSongsInLibrary({ metadataTrackIds: [c.songs[0].id] });
+    await c.addToLibrary(repeated);
+    assert.deepEqual(await present(), []);
+    const deluxeId = (await c.pool.query(`INSERT INTO metadata_releases(metadata_release_group_id,source_provider,source_release_id,musicbrainz_release_id,title,status)
+      VALUES($1,'musicbrainz',$2::text,$2::uuid,'Deluxe','Official') RETURNING id`, [c.metadata.metadataReleaseGroupId, randomUUID()])).rows[0].id;
+    const mediumId = (await c.pool.query('INSERT INTO metadata_media(metadata_release_id,position,track_count) VALUES($1,1,1) RETURNING id', [deluxeId])).rows[0].id;
+    await c.addToLibrary(await c.addSong(mediumId, 1, 'First song (deluxe)', c.songs[0].recording), { releaseId: deluxeId });
+    assert.deepEqual(await present(), [c.songs[0].id]);
+  });
+
+  scenario('the running app makes a request for a chosen song, and for a followed album that has songs', async (c, client, application) => {
+    const owner = c.alice; const password = 'Chosen-song-password-42!';
+    await c.pool.query('UPDATE app_users SET password_hash=$2 WHERE id=$1', [owner.id, await hashPassword(password)]);
+    assert.equal((await loginWithPassword(client, { password, username: 'reconciliation-owner' })).response.status, 200);
+    const choose = async (expectedSnapshotRevision, draft) => {
+      const { response, payload } = await client.requestJson(`/api/v1/metadata/artists/${c.metadata.metadataArtistId}/operator`, {
+        csrf: true, method: 'PUT', json: { expectedSnapshotRevision, releaseGroupSelections: [], trackOverrides: [], ...draft } });
+      assert.equal(response.status, 200, JSON.stringify(payload));
+      // The queue only runs in the started server, so hand its work to the app's own worker here.
+      const operationType = 'operator_artist_reconciliation';
+      const run = await createOperationQueueStore().claimNextRunnableRun({ operationTypes: [operationType] });
+      const { completion } = await createOperationQueueHandlers({ metadataModule: application.metadataModule })[operationType]({ run });
+      await completion;
+      const finished = (await c.pool.query('SELECT status,error_message FROM operation_runs WHERE id=$1', [run.id])).rows[0];
+      assert.equal(finished.status, 'completed', finished.error_message);
+      return (await c.pool.query('SELECT request_state,evidence FROM media_requests WHERE requested_for_user_id=$1', [owner.id])).rows;
+    };
+    const monitoring = { ...defaultOperatorArtistMonitoringPolicy, isMonitored: true, monitoredReleaseGroupTypes: ['album'] };
+    const song = c.songs[0];
+    const [request, ...others] = await choose(1, { monitoring: { ...monitoring, releaseScope: 'track_only', selectionSourceMode: 'policy_plus_overrides', wantedAutomationMode: 'manual_only' },
+      trackOverrides: [{ metadataReleaseGroupId: c.metadata.metadataReleaseGroupId, metadataReleaseId: c.metadata.metadataReleaseId,
+        recordingMbid: song.recording.mbid, mediumPosition: 1, trackPosition: song.position, isDesired: true, remapStatus: 'resolved' }] });
+    assert.equal(others.length, 0);
+    assert.deepEqual(request?.evidence.operatorArtistReconciliation.operatorTrackScope.tracks.map(track => track.title), [song.title]);
+
+    await c.pool.query('DELETE FROM media_requests'); await c.pool.query('DELETE FROM library_discovery_requests');
+    const albums = await choose(2, { monitoring });
+    assert.deepEqual(albums.map(row => row.request_state), ['needs_fetch']);
+  });
+
+  scenario('a song typed into the request form is found by its title on that album', async c => {
+    const presence = createLibrarySongPresenceStore();
+    const has = trackTitle => presence.hasSongTitle({ metadataReleaseId: c.metadata.metadataReleaseId, trackTitle });
+    assert.equal(await has('Second song'), false);
+    const fileId = await c.addToLibrary(c.songs[1]);
+    assert.equal(await has('  second SONG '), true);
+    assert.equal(await has('Third song'), false);
+    await c.removeFromLibrary(fileId);
+    assert.equal(await has('Second song'), false);
+  });
+});

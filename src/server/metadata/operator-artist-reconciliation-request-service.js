@@ -20,6 +20,7 @@ import { createDatabaseTransactionRunner } from '../database-transaction-service
 import { createOperatorReconciliationPublicationService } from './operator-reconciliation-publication-service.js';
 import { getPool } from '../database.js';
 import { createLibraryMediaRequestStore } from '../library/library-media-request-store.js';
+import { createLibrarySongPresenceStore } from '../library/library-song-presence-store.js';
 import { normalizeMetadataReleaseDateForDateColumn } from './metadata-release-date-normalization.js';
 
 function normalizeQuery(value) {
@@ -118,6 +119,7 @@ export function createOperatorArtistReconciliationRequestService({
   insertMediaRequestEvent = null,
   reconcileDiscoveryRequests = null,
   libraryMediaRequestStore = null,
+  listSongsInLibrary = createLibrarySongPresenceStore().listSongsInLibrary,
 } = {}) {
   const resolvedLibraryMediaRequestStore = libraryMediaRequestStore
     ?? createLibraryMediaRequestStore();
@@ -127,6 +129,13 @@ export function createOperatorArtistReconciliationRequestService({
     ?? resolvedLibraryMediaRequestStore.findActiveDuplicateRequest;
   const insertSharedMediaRequestEvent = insertMediaRequestEvent
     ?? resolvedLibraryMediaRequestStore.insertMediaRequestEvent;
+
+  async function isSongInLibrary({ scope, queryable }) {
+    if (scope?.mode !== 'tracks') return false;
+    const metadataTrackIds = scope.tracks.map(track => track.metadataTrackId);
+    const present = await listSongsInLibrary({ metadataTrackIds, queryable });
+    return metadataTrackIds.every(id => present.includes(id));
+  }
 
   async function materializeDesiredReleaseRequests({
     appUserId,
@@ -163,15 +172,21 @@ export function createOperatorArtistReconciliationRequestService({
           if (duplicateRequest) return null;
           await throwIfCancelled({ queryable });
           await publicationGuard.assertCurrent(authority);
+          const scope = desiredRelease.operatorTrackScope;
+          const inLibrary = await isSongInLibrary({ scope, queryable });
           const request = await createSharedMediaRequest({ artistName,
-            evidence: buildRequestEvidence({ appUserId: prepared.appUserId, desiredRelease, snapshotId: prepared.snapshotId, snapshotRevision: prepared.snapshotRevision }),
+            evidence: {
+              ...buildRequestEvidence({ appUserId: prepared.appUserId, desiredRelease, snapshotId: prepared.snapshotId, snapshotRevision: prepared.snapshotRevision }),
+              // Lets the request open again if the file later disappears.
+              ...(inLibrary ? { operatorTrackSourceLifecycle: { version: 1, state: 'retired', importCandidateId: null, scope } } : {}),
+            },
             expectedReleaseDate: normalizeMetadataReleaseDateForDateColumn(desiredRelease.releaseDate),
             matchedMetadataReleaseGroupId: desiredRelease.metadataReleaseGroupId,
             matchedMetadataReleaseId: desiredRelease.metadataReleaseId,
             musicbrainzReleaseId: desiredRelease.musicbrainzReleaseId ?? null,
             normalizedQuery: buildNormalizedQuery({ artistName, releaseTitle: desiredRelease.releaseTitle ?? desiredRelease.releaseGroupTitle ?? null }),
             notes: null, queryable, releaseTitle: desiredRelease.releaseTitle ?? desiredRelease.releaseGroupTitle ?? null,
-            requestKind: 'release', requestState: 'needs_fetch', requestedByUserId: prepared.appUserId, requestedForUserId: prepared.appUserId,
+            requestKind: 'release', requestState: inLibrary ? 'already_exists' : 'needs_fetch', requestedByUserId: prepared.appUserId, requestedForUserId: prepared.appUserId,
             sourceProvider: null, sourceUrl: null, trackTitle: null,
           });
           await insertSharedMediaRequestEvent({ actorUserId: prepared.appUserId, details: {

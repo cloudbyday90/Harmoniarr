@@ -41,7 +41,8 @@ suite('Bounded current roots inside actual Wanted publication', () => {
           compareWantedBoundedRootSamples(...results);
           assert.equal(results[0].diagnostics.phases.root_resolution.calls, 224);
           assert.equal(results[1].diagnostics.phases.root_resolution.calls, 28);
-          assert.equal(results[1].queryCount, 160);
+          // Each of the 7 reads asks, for both people, which songs the library has and who is waiting for them: 160 + 28.
+          assert.equal(results[1].queryCount, 188);
         });
         const reader = createLibraryWantedReleaseReader();
         const ownerId = (await c.pool.query('SELECT app_user_id FROM operator_track_receipts LIMIT 1')).rows[0].app_user_id;

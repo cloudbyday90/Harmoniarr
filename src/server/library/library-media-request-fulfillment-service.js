@@ -185,7 +185,8 @@ export function buildFallbackMediaRequestFulfillmentStatus(request) {
 }
 
 export function buildMediaRequestFulfillmentStatus({ importCandidates = [], request } = {}) {
-  if (request?.requestState === 'cancelled') {
+  const foundInLibrary = request?.requestState === 'already_exists' && request.evidence?.operatorTrackSourceLifecycle?.importCandidateId === null;
+  if (request?.requestState === 'cancelled' || foundInLibrary) {
     return buildFallbackMediaRequestFulfillmentStatus(request);
   }
   if (!Array.isArray(importCandidates) || importCandidates.length === 0) {

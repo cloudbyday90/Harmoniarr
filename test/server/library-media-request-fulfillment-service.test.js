@@ -27,6 +27,16 @@ test('buildMediaRequestFulfillmentStatus falls back to request classification wh
   });
 });
 
+test('a song found in the library is available even when this person had an earlier failed download', () => {
+  const scope = { version: 1, mode: 'tracks', metadataReleaseId: 'release', tracks: [{ metadataTrackId: 'track' }] };
+  const status = (lifecycle, requestState = 'already_exists') => buildMediaRequestFulfillmentStatus({
+    importCandidates: [{ id: 'old', status: 'failed', normalizedPayload: {}, updatedAt: '2026-12-01T00:00:00.000Z' }],
+    request: { id: 'request', requestState, evidence: { operatorArtistReconciliation: { operatorTrackScope: scope }, operatorTrackSourceLifecycle: lifecycle } },
+  }).code;
+  const found = { version: 1, state: 'retired', importCandidateId: null, scope };
+  assert.equal(status(found), 'already_available');
+  assert.equal(status({ ...found, state: 'reopened' }, 'needs_fetch'), 'failed');
+});
 test('createLibraryMediaRequestFulfillmentService promotes the most advanced linked import candidate status', async () => {
   const service = createLibraryMediaRequestFulfillmentService({
     listImportCandidatesBySourceMediaRequestIds: async () => ([

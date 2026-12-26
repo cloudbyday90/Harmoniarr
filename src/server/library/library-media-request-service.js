@@ -29,6 +29,7 @@ import { createLibraryMediaRequestFulfillmentService } from './library-media-req
 import { createLibraryMediaRequestNotificationService } from './library-media-request-notification-service.js';
 import { createLibraryMediaRequestReleaseResolverService } from './library-media-request-release-resolver-service.js';
 import { createLibraryReleaseAvailabilityStore } from './library-release-availability-store.js';
+import { createLibrarySongPresenceStore } from './library-song-presence-store.js';
 import { createLibraryMediaRequestStore } from './library-media-request-store.js';
 import { canReadMediaRequest } from './library-media-request-access-policy.js';
 
@@ -259,6 +260,7 @@ export function createLibraryMediaRequestService({
     metadataSearchService,
   }),
   releaseAvailabilityStore = createLibraryReleaseAvailabilityStore(),
+  songPresenceStore = createLibrarySongPresenceStore(),
   requestOverlapStore,
   recordActivityEventFn = null,
   activityEventStore,
@@ -453,6 +455,7 @@ export function createLibraryMediaRequestService({
             metadataReleaseId: release.metadataReleaseId,
           });
           requestState = releaseAvailability?.reconciliationStatus === 'complete'
+            || await songPresenceStore.hasSongTitle({ metadataReleaseId: release.metadataReleaseId, trackTitle: draft.trackTitle })
             ? 'already_exists'
             : 'needs_fetch';
           evidence = {

@@ -119,6 +119,17 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       }
       await wanted.reconcileWantedReleases();
       assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_request_events WHERE event_type='operator_track_source_reopened'")).rows[0].count, 1);
+      // A later scan recognises the changed file, for example after its tags were edited: it is still that song.
+      const { scope } = current.normalizedPayload.operatorTrackFulfillment.receipts.find(receipt => receipt.ownerId === first.delivery.ownerId);
+      const rootId = (await c.pool.query("INSERT INTO library_roots(name,path,canonical_path) VALUES('Music','/music','/music') RETURNING id")).rows[0].id;
+      const fileId = (await c.pool.query(`INSERT INTO library_files(library_root_id,canonical_path,relative_path,filename,extension,size_bytes)
+        VALUES($1,$2,'first.flac','first.flac','flac',1) RETURNING id`, [rootId, first.libraryTarget.path])).rows[0].id;
+      await c.pool.query(`INSERT INTO library_file_matches(library_file_id,metadata_track_id,match_status,confidence,matched_by)
+        VALUES($1,$2,'matched','high','test')`, [fileId, scope.tracks[0].metadataTrackId]);
+      await wanted.reconcileWantedReleases(); await discovery.reconcileDiscoveryRequests();
+      assert.equal((await c.pool.query('SELECT COUNT(*)::int count FROM library_wanted_releases')).rows[0].count, 0);
+      assert.equal((await c.pool.query('SELECT COUNT(*)::int count FROM library_discovery_requests')).rows[0].count, 0);
+      assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_requests WHERE request_state='already_exists'")).rows[0].count, 2);
     } }));
   test('a delivery that was half done in personal folders before the upgrade finishes in the shared folder', {
     timeout: config.scenarioTimeoutMs,
