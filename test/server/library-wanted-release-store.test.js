@@ -488,11 +488,12 @@ function writeRow(appUserId = 'user-a', changes = {}) {
     releaseDate: '2026', releaseStatus: 'Official', evidence: { strategy: 'monitored_release_absent' }, ...changes };
 }
 function writeFixture(t, { targets = [{ app_user_id: 'obsolete-user', metadata_release_id: 'old-release' }],
-  deletedRows = null, writtenRows = null, linkFailure = null, onAdmission = null } = {}) {
+  deletedRows = null, writtenRows = null, linkFailure = null, onAdmission = null, leavingLater = [] } = {}) {
   const events = [];
   const query = t.mock.fn(async (sql, values) => {
     if (/pg_advisory_xact_lock/u.test(sql)) { events.push('admission'); await onAdmission?.(); return { rows: [] }; }
     if (/SELECT app_user_id, metadata_release_id FROM library_wanted_releases/u.test(sql)) { events.push('targets'); return { rows: targets }; }
+    if (/WITH next AS/u.test(sql)) return { rows: leavingLater };
     if (/DELETE FROM library_wanted_releases/u.test(sql)) {
       events.push('delete'); const rows = deletedRows ?? targets.filter((row) => !values[0].some((user, index) => user === row.app_user_id && values[1][index] === row.metadata_release_id));
       return { rowCount: rows.length, rows };
@@ -534,6 +535,16 @@ test('raw restore-compatible replacement requires no worker/maintenance context 
   assert.deepEqual(values[5], [10, 10]); assert.deepEqual(values[8], ['2026-01-01', '2026-01-01']);
   assert.deepEqual(values[10], ['{"strategy":"monitored_release_absent"}', '{"strategy":"monitored_release_absent"}']);
   assert.equal(value.events.at(-1), 'COMMIT'); assert.equal(value.client.release.mock.callCount(), 1);
+});
+
+test('people who leave a running attempt later are neither deleted nor changed yet', async (t) => {
+  const row = (user) => ({ app_user_id: user, metadata_release_id: 'shared-release' });
+  const value = writeFixture(t, { targets: [row('gone'), row('switched'), row('user-b')], leavingLater: [row('gone'), row('switched')] });
+  const result = await value.store.replaceLibraryWantedReleases({ wantedReleases: [writeRow('switched'), writeRow('user-b')] });
+  assert.deepEqual(result.deletedWantedKeys, []);
+  assert.deepEqual(result.wantedKeys.map((key) => key.appUserId), ['switched', 'user-b']);
+  const inserted = value.query.mock.calls.find((call) => /INSERT INTO library_wanted_releases/u.test(call.arguments[0])).arguments[1];
+  assert.deepEqual(inserted.map((column) => column.length), Array(11).fill(1)); assert.deepEqual(inserted[0], ['user-b']);
 });
 
 test('valid empty raw replacement deletes every obsolete pair and still synchronizes links before commit', async (t) => {

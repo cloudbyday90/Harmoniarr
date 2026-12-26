@@ -9,15 +9,15 @@
 // new joins that attempt: it was made for the people who were waiting at the time.
 // Everyone shares one music folder, so latecomers get the album when it arrives.
 
-/** SQL: whether a download for this release is running, unless the person has since picked another song. */
+/** SQL: whether a download for this release is running, unless the person has since dropped the song. */
 export const isDownloadRunning = releaseIdSql => `EXISTS (SELECT 1 FROM import_candidates active
   WHERE active.status IN ('selected','downloading','import_pending')
     AND ${releaseIdSql}::text IN (active.normalized_payload #>> '{discoveryScope,metadataReleaseId}',
       active.normalized_payload #>> '{requestOwnership,metadataReleaseId}')
     AND NOT EXISTS (SELECT 1 FROM jsonb_path_query(active.normalized_payload,
         '$.musicQueue.operatorTrackScopes[*] ? (@.scope.mode == "tracks")') AS picked
-      JOIN library_wanted_releases current_pick ON current_pick.id::text = picked->>'wantedReleaseId'
-      WHERE current_pick.evidence->'operatorTrackScope' IS DISTINCT FROM picked->'scope'))`;
+      LEFT JOIN library_wanted_releases current_pick ON current_pick.id::text = picked->>'wantedReleaseId'
+      WHERE picked ? 'wantedReleaseId' AND current_pick.evidence->'operatorTrackScope' IS DISTINCT FROM picked->'scope'))`;
 
 /** SQL: whether another search is already planned for this release after a failed download. */
 export const isNextSearchPlanned = releaseIdSql => `EXISTS (SELECT 1 FROM operation_runs reservation

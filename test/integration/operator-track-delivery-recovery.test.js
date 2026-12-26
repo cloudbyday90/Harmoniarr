@@ -62,13 +62,17 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       for (const change of ['root', 'disabled', 'consent', 'catalog', 'checkpoint']) {
         if (change === 'root') await setMusicRoot('/moved-library');
         if (change === 'disabled') await c.pool.query('UPDATE app_users SET is_disabled=TRUE WHERE id=$1', [owner]);
-        if (change === 'consent') await c.pool.query('UPDATE operator_track_override SET is_desired=FALSE WHERE app_user_id=$1', [owner]);
+        if (change === 'consent') {
+          await c.pool.query('UPDATE operator_track_override SET is_desired=FALSE WHERE app_user_id=$1', [owner]);
+          assert.equal((await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId })).counts.readyCount, 2, 'The other person still wants their song');
+          await c.pool.query('UPDATE operator_track_override SET is_desired=FALSE');
+        }
         if (change === 'catalog') await c.pool.query("UPDATE metadata_tracks SET title='Changed catalog' WHERE id=$1", [progress.files[0].verifiedTrack.metadataTrackId]);
         if (change === 'checkpoint') await c.pool.query("UPDATE import_candidates SET normalized_payload=jsonb_set(normalized_payload,'{operatorTrackDeliveryProgress}','null'::jsonb) WHERE id=$1", [c.candidateId]);
         await assert.rejects(c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId }), refused);
         if (change === 'root') await setMusicRoot(originalRoot);
         if (change === 'disabled') await c.pool.query('UPDATE app_users SET is_disabled=FALSE WHERE id=$1', [owner]);
-        if (change === 'consent') await c.pool.query('UPDATE operator_track_override SET is_desired=TRUE WHERE app_user_id=$1', [owner]);
+        if (change === 'consent') await c.pool.query('UPDATE operator_track_override SET is_desired=TRUE');
         if (change === 'catalog') await c.pool.query('UPDATE metadata_tracks SET title=$2 WHERE id=$1', [progress.files[0].verifiedTrack.metadataTrackId, progress.files[0].verifiedTrack.title]);
         if (change === 'checkpoint') await setProgress(progress);
       }

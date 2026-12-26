@@ -17,9 +17,7 @@ export function createOperatorTrackAcquisitionStore({ getPoolFn = getPool,
   async function readWanted({ ids = [], metadataReleaseId = null, queryable }) {
     const result = metadataReleaseId
       ? await db(queryable).query('SELECT id,app_user_id,evidence,metadata_release_id FROM library_wanted_releases WHERE metadata_release_id=$1::uuid', [metadataReleaseId])
-      : await db(queryable).query(`SELECT wanted.id,wanted.app_user_id,wanted.evidence,wanted.metadata_release_id FROM library_wanted_releases wanted
-        WHERE wanted.id=ANY($1::uuid[]) OR wanted.metadata_release_id IN
-        (SELECT metadata_release_id FROM library_wanted_releases WHERE id=ANY($1::uuid[]))`, [ids]);
+      : await db(queryable).query('SELECT id,app_user_id,evidence,metadata_release_id FROM library_wanted_releases WHERE id=ANY($1::uuid[])', [ids]);
     return result.rows;
   }
   async function readRequest({ requestId, queryable }) {
@@ -33,8 +31,8 @@ export function createOperatorTrackAcquisitionStore({ getPoolFn = getPool,
   async function readParticipantRequests({ ownerIds, metadataReleaseId, queryable }) {
     const result = await db(queryable).query(`SELECT id,requested_for_user_id,evidence FROM media_requests
       WHERE requested_for_user_id=ANY($1::uuid[]) AND matched_metadata_release_id=$2::uuid
-        AND request_state NOT IN ('cancelled','failed')
-      ORDER BY created_at DESC,id DESC`, [ownerIds, metadataReleaseId]);
+        AND request_state<>'failed'
+      ORDER BY (request_state='cancelled'),created_at DESC,id DESC`, [ownerIds, metadataReleaseId]);
     return result.rows;
   }
   async function readDeliveryOwner({ ownerId, queryable }) {

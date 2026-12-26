@@ -35,6 +35,26 @@ export function createOperatorTrackScopeVerificationService({ getPoolFn = getPoo
     }
     return tracks;
   }
+  /** Songs stay wanted while at least one person still picks one of them, also somebody who asked too late to be a participant. */
+  async function assertStillWanted({ participants, catalog, queryable }) {
+    const readPick = async ({ ownerId, scope: { metadataReleaseId } }) => {
+      const current = await acquisitionStore.readCurrentConsent({ ownerId, metadataReleaseId, queryable });
+      return { isDisabled: current?.isDisabled === true, scope: current?.isMonitored === true
+        ? buildOperatorTrackScope({ metadataReleaseId, trackCatalog: catalog, trackOverrides: current.overrides }) : null };
+    };
+    const picks = [];
+    for (const participant of participants) picks.push(await readPick(participant));
+    if (picks.some(pick => pick.isDisabled)) throw refused();
+    if (participants.some((participant, index) => isDeepStrictEqual(participant.scope, picks[index].scope))) return;
+    const wanted = await acquisitionStore.readWanted({ metadataReleaseId: participants[0].scope.metadataReleaseId, queryable });
+    for (const row of wanted) {
+      const scope = row.evidence?.operatorTrackScope;
+      if (!participants.some(participant => isDeepStrictEqual(participant.scope, scope))) continue;
+      const pick = await readPick({ ownerId: row.app_user_id, scope });
+      if (!pick.isDisabled && isDeepStrictEqual(pick.scope, scope)) return;
+    }
+    throw refused();
+  }
   async function assertCandidateCurrent(candidate, { queryable = null, requestedFiles, applyPreview, resolveParticipantsOnly = false } = {}) {
     const context = candidate?.normalizedPayload?.musicQueue ?? candidate?.normalizedPayload?.musicQueueContext;
     const ids = [...new Set([context?.wantedReleaseId, ...(Array.isArray(context?.wantedReleaseIds) ? context.wantedReleaseIds : [])])].filter(uuid);
@@ -78,12 +98,7 @@ export function createOperatorTrackScopeVerificationService({ getPoolFn = getPoo
     const catalog = await assertScopesCurrent(scopes, { queryable });
     if (!scopes.some(entry => entry.scope.mode === 'tracks')) return null;
     if (!Object.hasOwn(context ?? {}, 'operatorTrackScopes') || participants.some(entry => !entry.ownerId || !entry.scope)) throw refused();
-    for (const participant of participants) {
-      const current = await acquisitionStore.readCurrentConsent({ ownerId: participant.ownerId,
-        metadataReleaseId: participant.scope.metadataReleaseId, queryable });
-      if (current?.isMonitored !== true || current.isDisabled === true || !isDeepStrictEqual(participant.scope,
-        buildOperatorTrackScope({ metadataReleaseId: participant.scope.metadataReleaseId, trackCatalog: catalog, trackOverrides: current.overrides }))) throw refused();
-    }
+    await assertStillWanted({ participants, catalog, queryable });
     const requiredTracks = getOperatorTrackRequirements(scopes);
     let deliveryParticipants = null;
     if (requiredTracks.length === 2) {

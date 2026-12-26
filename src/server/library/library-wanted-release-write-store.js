@@ -11,6 +11,7 @@ import { createDatabaseTransactionRunner } from '../database-transaction-service
 import { normalizeMetadataReleaseDateForDateColumn } from '../metadata/metadata-release-date-normalization.js';
 import { createLibraryDiscoveryRequestWantedReleaseLinkStore } from './library-discovery-request-wanted-release-link-store.js';
 import { lockLibraryRequestProjection } from './library-request-projection-lock-store.js';
+import { listPeopleLeavingLater } from './library-wanted-release-attempt-store.js';
 import { wantedPairKey, canonicalizeWantedPair } from './library-wanted-release-reconciliation-policy.js';
 
 export function createLibraryWantedReleaseWriteStore({
@@ -46,15 +47,20 @@ export function createLibraryWantedReleaseWriteStore({
       await lockLibraryRequestProjection({ queryable: client });
       const targets = (await client.query('SELECT app_user_id, metadata_release_id FROM library_wanted_releases ORDER BY app_user_id, metadata_release_id')).rows;
       const retained = new Set(keys.map(wantedPairKey));
-      const expectedDeleted = new Set(targets.map(toKey).map(wantedPairKey).filter((key) => !retained.has(key)));
+      const staying = await listPeopleLeavingLater({ appUserIds: values[0], metadataReleaseIds: values[3], evidence: values[10], queryable: client });
+      const stayingKeys = new Set(staying.map(wantedPairKey));
+      const expectedDeleted = new Set(targets.map(toKey).map(wantedPairKey).filter((key) => !retained.has(key) && !stayingKeys.has(key)));
       await beforeWrite?.({ queryable: client, stage: 'delete' });
       const deleted = await client.query(`DELETE FROM library_wanted_releases
         WHERE NOT EXISTS (SELECT 1 FROM UNNEST($1::uuid[], $2::uuid[]) AS kept(app_user_id, metadata_release_id)
           WHERE kept.app_user_id=library_wanted_releases.app_user_id AND kept.metadata_release_id=library_wanted_releases.metadata_release_id)
-        RETURNING app_user_id, metadata_release_id`, [values[0], values[3]]);
+        RETURNING app_user_id, metadata_release_id`, [
+        [...values[0], ...staying.map((row) => row.appUserId)], [...values[3], ...staying.map((row) => row.metadataReleaseId)]]);
       if (deleted.rowCount !== expectedDeleted.size || deleted.rows.length !== expectedDeleted.size
         || !deleted.rows.every((row) => expectedDeleted.delete(wantedPairKey(toKey(row))))) throw incomplete();
-      if (keys.length > 0) {
+      const isChanging = keys.map((key) => !stayingKeys.has(wantedPairKey(key)));
+      const expectedWritten = new Set([...retained].filter((key) => !stayingKeys.has(key)));
+      if (expectedWritten.size > 0) {
         await beforeWrite?.({ queryable: client, stage: 'upsert_batch' });
         const written = await client.query(`
           INSERT INTO library_wanted_releases(app_user_id,metadata_artist_id,metadata_release_group_id,metadata_release_id,
@@ -70,9 +76,8 @@ export function createLibraryWantedReleaseWriteStore({
             missing_track_count=EXCLUDED.missing_track_count,release_date=EXCLUDED.release_date,release_status=EXCLUDED.release_status,
             evidence=EXCLUDED.evidence,last_reconciled_at=clock_timestamp(),updated_at=clock_timestamp()
           RETURNING app_user_id,metadata_release_id
-        `, values);
-        const expectedWritten = new Set(retained);
-        if (written.rowCount !== keys.length || written.rows.length !== keys.length
+        `, values.map((column) => column.filter((_, index) => isChanging[index])));
+        if (written.rowCount !== expectedWritten.size || written.rows.length !== expectedWritten.size
           || !written.rows.every((row) => expectedWritten.delete(wantedPairKey(toKey(row))))) throw incomplete();
       }
       await beforeWrite?.({ queryable: client, stage: 'links' });
