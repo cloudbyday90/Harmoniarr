@@ -84,6 +84,15 @@ test('connections that got no answer are reported without failing a run that pas
   assert.ok(f.lines.includes('2 new database connections got no answer within half a second, so another was opened (9 clients connected, 1 could not)'));
 });
 
+test('each test gets longer than usual in a shared run, unless the user has set a limit', async (t) => {
+  for (const [own, expected] of [[undefined, '180000'], ['60000', '60000']]) {
+    let limit; const name = 'HARMONIARR_INTEGRATION_SCENARIO_TIMEOUT_MS';
+    const f = await fixture(t, {}, { discoverFiles: async () => ['a.test.js'], env: own ? { [name]: own } : {},
+      runFile: async ({ env }) => { limit = env[name]; return passed(); } });
+    assert.equal((await f.run()).clean, true); assert.equal(limit, expected);
+  }
+});
+
 test('skipped tests are listed by file', async (t) => {
   const f = await fixture(t, { 'a.test.js': [passed({ pass: 1, skipped: 2 })] }); const report = await f.run();
   assert.deepEqual(report.skipped, [{ file: 'a.test.js', skipped: 2 }]);

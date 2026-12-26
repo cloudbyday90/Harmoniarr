@@ -201,13 +201,14 @@ suite('Automatic Music Queue library addition with PostgreSQL and test-owned mea
     }, { scenarioName: 'automatic_library_add_shared_race' });
   });
 
-  test('durable automatic source and authority refuse context or marker removal, owner deletion or participating-owner retargeting, and preview drift', { timeout: config.scenarioTimeoutMs }, async (t) => {
-    if (unavailableReason || mediaUnavailableReason) { t.skip(unavailableReason || mediaUnavailableReason); return; }
-    await runScenario(async ({ client, getPoolFn, workspaceDir }) => {
-      await bootstrapAdminSession(client); const pool = getPoolFn();
-      for (const [variant, username] of [['context', 'auto-context'], ['marker', 'auto-marker'], ['anchor', 'auto-anchor'],
-        ['owner', 'auto-owner'], ['owner_delete', 'auto-owner-delete'], ['owner_participant', 'auto-owner-participant'], ['disabled', 'auto-disabled'],
-        ['legacy', 'auto-legacy'], ['preview', 'auto-preview']]) {
+  for (const [variant, username, change] of [['context', 'auto-context', 'context removal'], ['marker', 'auto-marker', 'marker removal'],
+    ['anchor', 'auto-anchor', 'authority removal'], ['owner', 'auto-owner', 'retargeting to an outsider'], ['owner_delete', 'auto-owner-delete', 'owner deletion'],
+    ['owner_participant', 'auto-owner-participant', 'retargeting to a participating owner'], ['disabled', 'auto-disabled', 'a disabled owner'],
+    ['legacy', 'auto-legacy', 'an older trigger source'], ['preview', 'auto-preview', 'preview drift']]) {
+    test(`durable automatic source and authority refuse ${change}`, { timeout: config.scenarioTimeoutMs }, async (t) => {
+      if (unavailableReason || mediaUnavailableReason) { t.skip(unavailableReason || mediaUnavailableReason); return; }
+      await runScenario(async ({ client, getPoolFn, workspaceDir }) => {
+        await bootstrapAdminSession(client); const pool = getPoolFn();
         const owner = await createLibraryAddFixtureUser(client, pool, username); const fixture = await seed(pool, owner, workspaceDir);
         let alternateOwner;
         if (variant === 'owner_delete' || variant === 'owner_participant') {
@@ -250,10 +251,9 @@ suite('Automatic Music Queue library addition with PostgreSQL and test-owned mea
         assert.equal(run.appliedCount, 0, JSON.stringify({ variant, run })); assert.ok((run.applyFailedCount ?? 0) + (run.qualityBlockedCount ?? 0) > 0);
         if (variant === 'preview') assert.equal(inspections, 2);
         await assert.rejects(stat(preview.files[0].libraryTarget.path), { code: 'ENOENT' }); assert.ok((await stat(fixture.sourcePath)).isFile());
-        await pool.query("UPDATE import_candidates SET status='failed' WHERE id=$1", [fixture.candidateId]);
-      }
-    }, { scenarioName: 'automatic_library_add_worker_provenance' });
-  });
+      }, { scenarioName: 'automatic_library_add_worker_provenance' });
+    });
+  }
 
   test('queued current strict policy and consent revocation refuse mutation while genuine quality stops reach the owning recovery', { timeout: config.scenarioTimeoutMs }, async (t) => {
     if (unavailableReason || mediaUnavailableReason) { t.skip(unavailableReason || mediaUnavailableReason); return; }

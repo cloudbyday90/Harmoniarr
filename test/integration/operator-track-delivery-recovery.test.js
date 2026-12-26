@@ -10,6 +10,8 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { createPostgresIntegrationRuntime } from '../../testing/postgres-integration-runtime.js';
 import { withIntegrationApp } from '../../testing/integration/app-runtime.js';
+import { createOwnedMediaInspectionExecutor } from '../../testing/integration/owned-media-inspection-executor.js';
+import { withWorkerTaskCleanup } from '../../src/server/worker-task-cleanup.js';
 import { resolveIntegrationTestRuntimeConfig } from '../../testing/integration/runtime-config.js';
 import { seedTrackDeliveryRecoveryFixture, runTrackDeliveryApply } from '../../testing/integration/operator-track-delivery-recovery-fixture.js';
 import { createImportCandidateApplyOperationService } from '../../src/server/import-candidates/import-candidate-apply-operation-service.js';
@@ -25,15 +27,25 @@ import { seedImportCandidateFixture } from '../../testing/integration/import-can
 const config = resolveIntegrationTestRuntimeConfig(); let postgres;
 const refused = { code: 'operator_track_scope_verification_required' };
 
+/** One open container checks every sound file of a scenario; starting one for each check took most of its time. */
+function withDelivery(work) {
+  let inspectionExecutor;
+  return withIntegrationApp({ config,
+    workspaceCleanupGuard: () => !inspectionExecutor || inspectionExecutor.canRemoveWorkspace(),
+    withPostgresIntegrationRuntimeFn: ({ run, phaseObserver }) => postgres.runIsolatedDatabase(run, { phaseObserver }),
+    run: ({ workspaceDir }) => withWorkerTaskCleanup(async () => {
+      if (process.env.HARMONIARR_INTEGRATION_MEDIA_IMAGE) inspectionExecutor = createOwnedMediaInspectionExecutor({ workspaceDir, inspectionReadMode: 'api' });
+      return work(await seedTrackDeliveryRecoveryFixture(workspaceDir, { inspectionExecutor }));
+    }, () => inspectionExecutor?.close()) });
+}
+
 suite('Durable private delivery recovery and owned acquisition source lifecycle', () => {
   before(async () => { postgres = await createPostgresIntegrationRuntime({ config, env: {} }); }, { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await postgres?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
 
   test('a failed second delivery reuses only recorded current bytes, publishes atomically and reopens only missing owned media', {
     timeout: config.scenarioTimeoutMs,
-  }, async () => withIntegrationApp({ config, withPostgresIntegrationRuntimeFn: ({ run, phaseObserver }) => postgres.runIsolatedDatabase(run, { phaseObserver }),
-    run: async ({ workspaceDir }) => {
-      const c = await seedTrackDeliveryRecoveryFixture(workspaceDir);
+  }, () => withDelivery(async c => {
       const preview = await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId });
       const first = preview.files[0]; const second = preview.files[1];
       const filesystem = createMediaFilesystemService(); const mutations = [];
@@ -134,12 +146,10 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       assert.equal((await c.pool.query('SELECT COUNT(*)::int count FROM library_wanted_releases')).rows[0].count, 0);
       assert.equal((await c.pool.query('SELECT COUNT(*)::int count FROM library_discovery_requests')).rows[0].count, 0);
       assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_requests WHERE request_state='already_exists'")).rows[0].count, 2);
-    } }));
+    }));
   test('a delivery that was half done in personal folders before the upgrade finishes in the shared folder', {
     timeout: config.scenarioTimeoutMs,
-  }, async () => withIntegrationApp({ config, withPostgresIntegrationRuntimeFn: ({ run, phaseObserver }) => postgres.runIsolatedDatabase(run, { phaseObserver }),
-    run: async ({ workspaceDir }) => {
-      const c = await seedTrackDeliveryRecoveryFixture(workspaceDir);
+  }, () => withDelivery(async c => {
       const [first, second] = (await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId })).files;
       const filesystem = createMediaFilesystemService();
       await runTrackDeliveryApply(c, createImportCandidateApplyOperationService({ mediaInspectionService: c.inspection,
@@ -167,12 +177,10 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       for (const file of [first, second]) assert.equal((await stat(file.libraryTarget.path)).isFile(), true);
       assert.deepEqual(await readFile(oldPath), oldBytes, 'The copy in the old folder is left alone');
       assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_requests WHERE request_state='already_exists'")).rows[0].count, 2);
-    } }));
+    }));
   test('a half-finished shared song is blocked in the lists without hiding another download', {
     timeout: config.scenarioTimeoutMs,
-  }, async () => withIntegrationApp({ config, withPostgresIntegrationRuntimeFn: ({ run, phaseObserver }) => postgres.runIsolatedDatabase(run, { phaseObserver }),
-    run: async ({ workspaceDir }) => {
-      const c = await seedTrackDeliveryRecoveryFixture(workspaceDir);
+  }, () => withDelivery(async c => {
       const [first, second] = (await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId })).files;
       const filesystem = createMediaFilesystemService();
       await runTrackDeliveryApply(c, createImportCandidateApplyOperationService({ mediaInspectionService: c.inspection,
@@ -211,12 +219,10 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
 
       await setStatus('import_pending'); await setDisabled(false);
       assert.notEqual((await finished()).code, 'blocked');
-    } }));
+    }));
   test('expiry during a required delivery event rolls back its checkpoint and leaves an unrecorded copy under review', {
     timeout: config.scenarioTimeoutMs,
-  }, async () => withIntegrationApp({ config, withPostgresIntegrationRuntimeFn: ({ run, phaseObserver }) => postgres.runIsolatedDatabase(run, { phaseObserver }),
-    run: async ({ workspaceDir }) => {
-      const c = await seedTrackDeliveryRecoveryFixture(workspaceDir);
+  }, () => withDelivery(async c => {
       await c.pool.query(`CREATE FUNCTION expire_track_delivery_lease() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         IF NEW.event_type='operator_track_delivery_verified' THEN UPDATE job_leases
           SET expires_at=clock_timestamp()-INTERVAL '1 second' WHERE lease_key='import_candidate_apply:'||(NEW.details->>'operationRunId');
@@ -234,5 +240,5 @@ suite('Durable private delivery recovery and owned acquisition source lifecycle'
       assert.equal((await c.preview.previewImportCandidateApply({ importCandidateId: c.candidateId })).summary.status, 'blocked');
       assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM media_requests WHERE request_state='already_exists'")).rows[0].count, 0);
       assert.equal((await c.pool.query("SELECT COUNT(*)::int count FROM operation_runs WHERE operation_type='import_candidate_execution_planning'")).rows[0].count, 0);
-    } }));
+    }));
 });

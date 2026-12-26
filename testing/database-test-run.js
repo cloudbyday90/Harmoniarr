@@ -17,6 +17,7 @@ import { buildSharedTestDatabaseEnvironment } from './integration/shared-test-da
 
 export const defaultDatabaseTestConcurrency = 3;
 const countNames = ['tests', 'pass', 'fail', 'cancelled', 'skipped', 'todo'];
+const scenarioLimit = 'HARMONIARR_INTEGRATION_SCENARIO_TIMEOUT_MS';
 const usage = 'Use --concurrency=<number> and --match=<part of a file name>';
 
 // The databases last only as long as the run, so nothing is lost by not waiting for the disk.
@@ -85,7 +86,9 @@ export async function runDatabaseTests({ concurrency = defaultDatabaseTestConcur
   const files = await discoverFiles({ cwd, match });
   if (files.some((file) => file.startsWith('test/browser/'))) await assertBuiltClient(cwd);
   await mkdir(outputDir, { recursive: true });
-  const started = Date.now(); const environment = createIntegrationTestEnvironment(env); const results = new Map();
+  const started = Date.now(); const results = new Map();
+  // Several files share one, perhaps busy, machine. The limit is there to stop a test that hangs, not a slow one.
+  const environment = { [scenarioLimit]: '180000', ...createIntegrationTestEnvironment(env) };
   const database = await startSharedDatabase({ env: environment, signal });
   let done = 0; let connections;
 
