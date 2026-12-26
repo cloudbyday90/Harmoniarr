@@ -10,6 +10,7 @@ import { createLibraryAddMediaFixture } from './library-add-media-tools.js';
 import { createOwnedMediaInspectionExecutor } from './owned-media-inspection-executor.js';
 import { createMediaTransportObserver, disabledMediaTransportObserver } from './media-transport-phase-observer.js';
 import { resolveLibraryAddMediaOptions } from './library-add-media-options.js';
+import { createScenarioTurns } from './scenario-turns.js';
 
 export { resolveLibraryAddMediaOptions };
 
@@ -20,7 +21,7 @@ export function createLibraryAddMediaScenario({ mode = 'per-command', mediaImage
   resolveLibraryAddMediaOptions({ HARMONIARR_LIBRARY_ADD_MEDIA_EXECUTION: mode, HARMONIARR_INTEGRATION_MEDIA_IMAGE: mediaImage });
   if (typeof createExecutor !== 'function' || typeof createMediaFixture !== 'function'
     || (onRecord !== null && typeof onRecord !== 'function')) throw new TypeError('Invalid library-add media adapters');
-  let active = null;
+  let active = null; const turns = createScenarioTurns();
   const prerequisite = createMediaFixture({ mediaImage, phaseObserver });
   function current() {
     if (!active?.fixture) throw new Error('Library-add media requires an active scenario');
@@ -33,9 +34,11 @@ export function createLibraryAddMediaScenario({ mode = 'per-command', mediaImage
     mediaCommand: (...args) => { const scope = current(); if (args[0] === 'ffprobe') scope.inspections++; return scope.fixture.mediaCommand(...args); },
   });
   async function runScenario(runtime, work, options = {}) {
-    if (active) throw new Error('Library-add media scenarios must run serially');
     if (typeof work !== 'function' || (options.workspaceCleanupGuard !== undefined
       && typeof options.workspaceCleanupGuard !== 'function')) throw new TypeError('Invalid library-add media scenario');
+    return turns.run(options.scenarioName ?? 'library_add_media', () => runInTurn(runtime, work, options));
+  }
+  async function runInTurn(runtime, work, options) {
     const scope = { fixture: null, executor: null, generations: 0, inspections: 0 };
     const transport = onRecord && mode === 'owned-api' ? createMediaTransportObserver() : disabledMediaTransportObserver;
     const started = performance.now(); let closing; let closeMs = null;

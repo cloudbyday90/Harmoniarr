@@ -23,10 +23,13 @@ import { observePostgresFixtureFailure } from './postgres-failure-evidence.js';
 import { buildIntegrationPoolEnvironment } from './pool-policy.js';
 import { withAppPoolCheckoutDiagnostics } from './app-pool-checkout.js';
 import { createFixtureRuntimeLifetime } from './fixture-runtime-lifetime.js';
+import { createScenarioTurns } from './scenario-turns.js';
 import { assertFixtureScenarioName, captureFixtureWorkspaceOwner } from './fixture-workspace-owner.js';
 
 const packageJsonPath = resolve(import.meta.dirname, '../../package.json');
 const SCENARIO_SHUTDOWN_DRAIN_MS = 150;
+// The environment and the app's pool belong to the whole process, whichever runtime a scenario comes from.
+const scenarioTurns = createScenarioTurns();
 const TEST_VAPID_PUBLIC_KEY = 'BN9CEVhAa-agHfE816dgSQUoOhYCng4hD86REpzvPg3wzlT8fr9LmvK60sb70uhX-vk0UFixyFak3dhk6SPyKRA';
 const TEST_VAPID_PRIVATE_KEY = 'tt5cAktvbcZtFB5tTbQr7eOaNWFH_-OvsAWx-yE9E00';
 
@@ -144,7 +147,7 @@ export async function createIntegrationAppRuntime({
         if (typeof scenarioCleanupGuard !== 'function') throw new TypeError('Invalid workspace cleanup guard');
       } catch (error) { return Promise.reject(error); }
 
-      return lifetime.run(() => postgresRuntime.runIsolatedDatabase(async ({
+      return lifetime.run(() => scenarioTurns.run(scenarioName, () => postgresRuntime.runIsolatedDatabase(async ({
         databaseConfig,
         databaseName,
         source,
@@ -213,12 +216,19 @@ export async function createIntegrationAppRuntime({
             }
           });
         });
-      }, { phaseObserver: scenarioObserver }));
+      }, { phaseObserver: scenarioObserver })));
     },
   };
 }
 
-export async function withIntegrationApp({
+export async function withIntegrationApp(options = {}) {
+  if (typeof options.run !== 'function') {
+    throw new Error('run is required');
+  }
+  return scenarioTurns.run('integration_app', () => runIntegrationApp(options));
+}
+
+async function runIntegrationApp({
   config = resolveIntegrationTestRuntimeConfig(),
   createAppFn = createApp,
   prepareDatabaseFn = prepareDatabase,
@@ -228,10 +238,7 @@ export async function withIntegrationApp({
   checkoutObserver = createIntegrationPoolCheckoutObserver(),
   checkoutRecord = null,
   workspaceCleanupGuard = () => true,
-} = {}) {
-  if (typeof run !== 'function') {
-    throw new Error('run is required');
-  }
+}) {
   if (typeof workspaceCleanupGuard !== 'function') throw new TypeError('Invalid workspace cleanup guard');
 
   const runtimeWorkspace = await phaseObserver.measure('workspace_create', () => createRuntimeWorkspace());

@@ -118,6 +118,24 @@ test('reusable cleanup drains held guards and database teardown, then refuses la
   } finally { guardHold.release(true); databaseHold.release(); await pending.catch(() => {}); await runtime.cleanup(); }
 });
 
+test('a scenario that outlives its test keeps its own settings, and the next one starts after it', async () => {
+  const f = runtimeFixture(); const held = gate(); const entered = gate(); const events = [];
+  const runtime = await createIntegrationAppRuntime(f.options);
+  try {
+    const late = runtime.runScenario(async ({ backupsDir }) => {
+      entered.release(); await held.promise; events.push('first');
+      assert.equal(process.env.HARMONIARR_BACKUPS, backupsDir);
+    }, { scenarioName: 'first' });
+    await entered.promise;
+    const next = runtime.runScenario(({ backupsDir }) => { events.push('second'); assert.equal(process.env.HARMONIARR_BACKUPS, backupsDir); }, { scenarioName: 'second' });
+    const functional = withIntegrationApp({ ...f.options, run: () => { events.push('functional'); },
+      withPostgresIntegrationRuntimeFn: ({ run }) => run({ databaseConfig: { database: 'fixture', host: '127.0.0.1', port: 1, user: 'fixture' }, source: 'fake' }) });
+    await new Promise(resolve => { setTimeout(resolve, 50); }); assert.deepEqual(events, []);
+    held.release(); await Promise.all([late, next, functional]);
+    assert.equal(events[0], 'first'); assert.deepEqual(events.slice(1).sort(), ['functional', 'second']);
+  } finally { held.release(); await runtime.cleanup(); }
+});
+
 for (const primary of [new Error('original-reusable'), null]) {
   test(`reusable child and root retention preserve original ${primary === null ? 'null' : 'Error'} through a later teardown failure`, async () => {
     const f = runtimeFixture({ cleanupError: new Error('secondary-teardown') }); const runtime = await createIntegrationAppRuntime(f.options); let child;

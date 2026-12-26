@@ -64,13 +64,16 @@ test('actual close follows app drainage, holds the cleanup predicate and drains 
     { workspaceCleanupGuard: () => { events.push('caller-guard'); return true; } });
   await closeEntered.promise;
   assert.deepEqual(events, ['app-drained', 'close']);
-  await assert.rejects(media.runScenario(runtime, () => assert.fail()), /serially/u);
+  let nextStarted = false;
+  const next = media.runScenario({ runScenario: async work => { nextStarted = true; return work({ workspaceDir: '/one' }); } }, () => 'next');
+  await Promise.resolve(); assert.equal(nextStarted, false);
   closeHeld.release();
   // Observe the real returned database tail, without relying on a timer.
   await Promise.resolve(); await Promise.resolve();
-  await assert.rejects(media.runScenario(runtime, () => assert.fail()), /serially/u);
+  assert.equal(nextStarted, false);
   databaseTail.release(); assert.equal(await operation, 'measured'); assert.equal(closes, 1);
   assert.deepEqual(events, ['app-drained', 'close', 'closed', 'caller-guard', 'child-removed']);
+  assert.equal(await next, 'next'); assert.equal(closes, 2);
   assert.equal(records[0].ownerCleanupSafe, true); assert.equal(records[0].inspections, 1);
   assert.throws(() => media.mediaFixture.mediaCommand('ffprobe', []), /active scenario/u);
 });
