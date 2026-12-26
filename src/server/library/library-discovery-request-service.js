@@ -24,6 +24,7 @@ import {
   parseMetadataReleaseDateInstant,
 } from '../metadata/metadata-release-date-normalization.js';
 import { createLibraryDiscoveryRequestStore } from './library-discovery-request-store.js';
+import { isForPickedSongs, isSongDownloading } from './library-discovery-search-kind-sql.js';
 import { isSupportedOperatorTrackScope, OPERATOR_TRACK_SCOPE_BLOCKER } from '../metadata/operator-track-scope-policy.js';
 
 const defaultAutomaticCooldownMs = 6 * 60 * 60 * 1000;
@@ -127,25 +128,29 @@ function shouldPrioritizeRequestIntake({ priorEvidence, row, searchAttemptCount 
   return searchAttemptCount === 0 && !hasRecordedSearchOutcome && !hasRecordedFailure;
 }
 
-/** Whether the kept search history is about a song that is no longer the one being searched for. */
-function isSearchForAnotherSong(row) {
-  const previous = row.prior_evidence?.operatorTrackScope;
-  return previous != null && (row.search_mode ?? 'automatic') === 'automatic'
+/** Whether the kept search history is about something else: another song, or the album instead of a song. */
+function isSearchForSomethingElse(row) {
+  if (!row.prior_evidence) return false;
+  const previous = row.prior_evidence.operatorTrackScope ?? null;
+  const current = row.source_track_scope ?? null;
+  const isPick = scope => scope != null && scope.mode !== 'release';
+  return (isPick(previous) || isPick(current)) && (row.search_mode ?? 'automatic') === 'automatic'
     && row.blocked_reason !== 'recovery_scope_changed' && row.prior_evidence.downloadRecoveryRediscovery?.owningRunId == null
-    && !isDeepStrictEqual(previous, row.source_track_scope ?? null);
+    && !isDeepStrictEqual(previous, current);
 }
 
 function mapDiscoveryRow(sourceRow, { automaticCooldownMs, now }) {
-  const row = isSearchForAnotherSong(sourceRow) ? { ...sourceRow, blocked_reason: null, prior_evidence: null, last_search_at: null,
+  const row = isSearchForSomethingElse(sourceRow) ? { ...sourceRow, blocked_reason: null, prior_evidence: null, last_search_at: null,
     search_attempt_count: 0, research_attempt_count: 0 } : sourceRow;
   const searchMode = row.search_mode ?? 'automatic';
   const researchAttemptCount = toNonNegativeInteger(row.research_attempt_count);
   const searchAttemptCount = toNonNegativeInteger(row.search_attempt_count);
-  const priorEvidence = row.prior_evidence && typeof row.prior_evidence === 'object'
-    ? row.prior_evidence
-    : {};
-  const requestSourceEvidence = {};
   const hasTrackScope = row.has_source_track_scope === true || row.source_track_scope != null;
+  const priorEvidence = row.prior_evidence && typeof row.prior_evidence === 'object'
+    ? { ...row.prior_evidence }
+    : {};
+  if (!hasTrackScope) delete priorEvidence.operatorTrackScope;
+  const requestSourceEvidence = {};
   if (hasTrackScope) requestSourceEvidence.operatorTrackScope = row.source_track_scope;
   if (row.source_media_request_id) {
     requestSourceEvidence.sourceMediaRequestId = row.source_media_request_id;
@@ -405,6 +410,7 @@ export function createLibraryDiscoveryRequestService({
             NULL::text AS source_request_kind,
             library_wanted_releases.evidence->'operatorTrackScope' AS source_track_scope,
             library_wanted_releases.evidence?'operatorTrackScope' AS has_source_track_scope,
+            ${isForPickedSongs('library_wanted_releases.evidence')} AS is_for_picked_songs,
             NULL::uuid AS source_requested_by_user_id,
             library_wanted_releases.app_user_id AS source_requested_for_user_id,
             NULL::timestamptz AS source_requested_at,
@@ -435,6 +441,7 @@ export function createLibraryDiscoveryRequestService({
             media_requests.request_kind AS source_request_kind,
             media_requests.evidence #> '{operatorArtistReconciliation,operatorTrackScope}' AS source_track_scope,
             COALESCE(media_requests.evidence->'operatorArtistReconciliation'?'operatorTrackScope',FALSE) AS has_source_track_scope,
+            ${isForPickedSongs("(media_requests.evidence->'operatorArtistReconciliation')")} AS is_for_picked_songs,
             media_requests.requested_by_user_id AS source_requested_by_user_id,
             media_requests.requested_for_user_id AS source_requested_for_user_id,
             media_requests.created_at AS source_requested_at,
@@ -491,6 +498,9 @@ export function createLibraryDiscoveryRequestService({
           ) AS source_rows
           ORDER BY
             source_rows.metadata_release_id ASC,
+            -- A song that is already downloading finishes first; otherwise the whole album goes before songs from it.
+            CASE WHEN NOT source_rows.is_for_picked_songs THEN 1
+              WHEN ${isSongDownloading('source_rows.source_track_scope')} THEN 0 ELSE 2 END ASC,
             source_rows.source_priority ASC,
             source_rows.source_requested_for_user_id ASC NULLS LAST,
             source_rows.release_date ASC NULLS LAST

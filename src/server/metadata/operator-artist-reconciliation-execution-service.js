@@ -195,8 +195,10 @@ export function createOperatorArtistReconciliationExecutionService({
       activeRequests.filter(entry => {
         const releaseId = entry.existingMatch?.releaseId;
         const pick = effectiveReleaseGroups.find(group => group.operatorState?.resolvedMetadataReleaseId === releaseId)?.operatorState?.operatorTrackScope;
-        if (entry.requestedForUser?.id !== appUserId) return pick?.mode !== 'tracks';
-        return !isReplacedSongPick(entry.evidence?.operatorArtistReconciliation?.operatorTrackScope, pick);
+        const requestScope = entry.evidence?.operatorArtistReconciliation?.operatorTrackScope;
+        // Other people's requests only cover this person when both are about the whole album.
+        if (entry.requestedForUser?.id !== appUserId) return pick?.mode !== 'tracks' && requestScope?.mode !== 'tracks';
+        return !isReplacedSongPick(requestScope, pick);
       }).map((entry) => [entry.existingMatch?.releaseId ?? null, entry]).filter(([key]) => key),
     );
     // A search for one song does not cover the whole album.

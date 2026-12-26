@@ -447,12 +447,11 @@ export function createLibraryMediaRequestStore({
     queryable = null,
   }) {
     const pool = queryable ?? getPoolFn();
-    // A person's request for one song only answers a pick of that same song. Album requests have no
-    // song, so the comparison can be unknown; IS NOT TRUE keeps them.
-    const songParams = songPick ? [songPick.userId, JSON.stringify(songPick.scope ?? null)] : [];
-    const songFilter = firstParameter => songPick ? `AND (media_requests.requested_for_user_id = $${firstParameter}::uuid
-              AND media_requests.evidence #>> '{operatorArtistReconciliation,operatorTrackScope,mode}' = 'tracks'
-              AND media_requests.evidence #> '{operatorArtistReconciliation,operatorTrackScope}' IS DISTINCT FROM $${firstParameter + 1}::jsonb) IS NOT TRUE` : '';
+    // A request for one song only answers a pick of that same song, never the whole album. Album
+    // requests have no song, so the comparison can be unknown; IS NOT TRUE keeps them.
+    const songParams = songPick ? [JSON.stringify(songPick.scope ?? null)] : [];
+    const songFilter = parameter => songPick ? `AND (media_requests.evidence #>> '{operatorArtistReconciliation,operatorTrackScope,mode}' = 'tracks'
+              AND media_requests.evidence #> '{operatorArtistReconciliation,operatorTrackScope}' IS DISTINCT FROM $${parameter}::jsonb) IS NOT TRUE` : '';
 
     if (musicbrainzReleaseId) {
       const result = await pool.query(

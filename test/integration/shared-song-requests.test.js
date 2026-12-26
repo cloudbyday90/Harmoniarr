@@ -9,6 +9,9 @@ import { randomUUID } from 'node:crypto';
 import { after, before, suite, test } from 'node:test';
 import { createApp } from '../../src/server/app.js';
 import { getPool } from '../../src/server/database.js';
+import { createImportCandidateReleaseRecheckStore } from '../../src/server/import-candidates/import-candidate-release-recheck-store.js';
+import { hasCurrentSafeAddParticipants } from '../../src/server/import-candidates/import-candidate-release-safe-add-preparation-service.js';
+import { createLibraryDiscoveryQualityContextService } from '../../src/server/library/library-discovery-quality-context-service.js';
 import { createLibraryDiscoveryRequestService } from '../../src/server/library/library-discovery-request-service.js';
 import { createLibraryDiscoveryRequestStore } from '../../src/server/library/library-discovery-request-store.js';
 import { createLibrarySongPresenceStore } from '../../src/server/library/library-song-presence-store.js';
@@ -55,17 +58,17 @@ async function seedSongs() {
   const count = async table => (await pool.query(`SELECT COUNT(*)::int AS count FROM ${table}`)).rows[0].count;
 
   return { addSong, alice, bob, metadata, pool, songs,
-    /** Saves this person's pick for the album: one song, 'album' for all of it, or null for nothing. */
+    /** Saves this person's pick for the album: one or more songs, 'album' for all of it, or null for nothing. */
     async choose(person, pick) {
-      const revision = revisions.get(person.id) ?? 0; const song = pick === 'album' ? null : pick;
+      const revision = revisions.get(person.id) ?? 0; const picked = pick === 'album' || !pick ? [] : [pick].flat();
       const saved = await saves.saveOperatorArtist({ appUserId: person.id, metadataArtistId: metadata.metadataArtistId,
         expectedSnapshotRevision: revision, draft: {
           monitoring: { ...defaultOperatorArtistMonitoringPolicy, isMonitored: true, monitoredReleaseGroupTypes: ['album'],
             ...(pick === 'album' ? { releaseScope: 'current_and_future', wantedAutomationMode: 'current_and_future_matching' }
               : { releaseScope: 'track_only', wantedAutomationMode: 'manual_only', selectionSourceMode: 'policy_plus_overrides' }) },
-          releaseGroupSelections: [], trackOverrides: !song ? [] : [{ metadataReleaseGroupId: metadata.metadataReleaseGroupId,
+          releaseGroupSelections: [], trackOverrides: picked.map(song => ({ metadataReleaseGroupId: metadata.metadataReleaseGroupId,
             metadataReleaseId: metadata.metadataReleaseId, recordingMbid: song.recording.mbid, mediumPosition: 1,
-            trackPosition: song.position, isDesired: true, remapStatus: 'resolved' }] } });
+            trackPosition: song.position, isDesired: true, remapStatus: 'resolved' })) } });
       revisions.set(person.id, revision + 1);
       await executeOperatorReconciliationFixtureRun(saved.reconciliation.run);
     },
@@ -96,6 +99,27 @@ async function seedSongs() {
       evidence #>> '{operatorTrackScope,tracks,0,title}' AS song FROM library_discovery_requests`)).rows,
     claimSearch: async () => createLibraryDiscoveryRequestStore().claimNextReadyAutomaticDiscoveryRequest({
       dispatchedAt: new Date(Date.now() + 60_000).toISOString(), nextSearchAfter: new Date(Date.now() + 120_000).toISOString() }),
+    /** Claims the search and says what it looks for, and for whom. */
+    async startSearch() {
+      const claimed = await this.claimSearch();
+      if (!claimed) return null;
+      const context = await createLibraryDiscoveryQualityContextService().resolveSharedDiscoveryQualityContext(claimed);
+      const titles = (context.operatorTrackScopes ?? []).filter(entry => entry.scope.mode === 'tracks').flatMap(entry => entry.scope.tracks.map(track => track.title));
+      return { looksFor: titles.length > 0 ? titles : 'album', people: claimed.operatorLinks.map(link => link.appUserId),
+        requestedFor: claimed.evidence.sourceRequestedForUserId };
+    },
+    /** A download that is still running for what this person wants. */
+    async startDownload(person) {
+      const target = (await pool.query("SELECT id,evidence->'operatorTrackScope' AS scope FROM library_wanted_releases WHERE app_user_id=$1", [person.id])).rows[0];
+      const id = (await pool.query(`INSERT INTO import_candidates(source_provider,source_search_id,source_response_key,username,folder_path,status,raw_payload,normalized_payload,discovered_at)
+        VALUES('slskd',$1,$1,'peer','folder','downloading','{}',$2::jsonb,NOW()) RETURNING id`, [randomUUID(), JSON.stringify({
+        discoveryScope: { metadataReleaseId: metadata.metadataReleaseId }, musicQueue: { wantedReleaseId: target.id,
+          ...(target.scope ? { operatorTrackScopes: [{ wantedReleaseId: target.id, scope: target.scope }] } : {}) } })])).rows[0].id;
+      return { finish: () => pool.query("UPDATE import_candidates SET status='applied' WHERE id=$1", [id]),
+        /** The import is refused when the people waiting for it are no longer the ones it was downloaded for. */
+        canImport: async () => hasCurrentSafeAddParticipants(
+          await createImportCandidateReleaseRecheckStore().readParticipantPolicies({ wantedReleaseIds: [target.id] }), [target.id]) };
+    },
     events: async type => (await pool.query('SELECT COUNT(*)::int AS count FROM media_request_events WHERE event_type=$1', [type])).rows[0].count,
   };
 }
@@ -237,6 +261,51 @@ suite('One song, one download, whoever asks', () => {
     assert.equal(await c.claimSearch(), null, 'One download at a time for the same song');
     await c.choose(c.alice, second); await c.recheck();
     assert.equal((await c.claimSearch())?.evidence.operatorTrackScope.tracks[0].title, second.title);
+  });
+
+  for (const order of ['album first', 'song first']) {
+    scenario(`an album and one song from it share the album search (${order})`, async c => {
+      const [song] = c.songs; const album = () => c.choose(c.alice, 'album'); const pick = () => c.choose(c.bob, song);
+      for (const ask of order === 'album first' ? [album, pick] : [pick, album]) { await ask(); await c.recheck(); }
+      assert.deepEqual(await c.startSearch(), { looksFor: 'album', people: [c.alice.id], requestedFor: c.alice.id });
+      await c.addToLibrary(song); await c.recheck();
+      assert.deepEqual(await c.picks(c.bob), [`${song.title}: already_exists`]);
+      assert.deepEqual(await c.picks(c.alice), ['album: needs_fetch']);
+    });
+  }
+
+  scenario('songs that need review do not hold up somebody else waiting for the album', async c => {
+    await c.choose(c.bob, [c.songs[0], c.songs[1]]); await c.choose(c.alice, 'album'); await c.recheck();
+    assert.deepEqual(await c.startSearch(), { looksFor: 'album', people: [c.alice.id], requestedFor: c.alice.id });
+  });
+
+  scenario('when nobody wants the album any more, the song gets a search of its own', async c => {
+    const [song] = c.songs;
+    await c.choose(c.alice, 'album'); await c.choose(c.bob, song); await c.recheck();
+    await c.pool.query("UPDATE library_discovery_requests SET request_status='blocked',blocked_reason='search_attempts_exhausted',search_attempt_count=99,last_search_at=NOW()");
+    await c.pool.query("UPDATE media_requests SET request_state='cancelled' WHERE requested_for_user_id=$1", [c.alice.id]);
+    await c.choose(c.alice, null); await c.recheck();
+    assert.deepEqual(await c.search(), [{ status: 'ready', attempts: 0, song: song.title }]);
+    assert.deepEqual(await c.startSearch(), { looksFor: [song.title], people: [c.bob.id], requestedFor: c.bob.id });
+  });
+
+  scenario('picking a song while the album downloads does not stop the album from being imported', async c => {
+    await c.choose(c.alice, 'album'); await c.recheck();
+    const download = await c.startDownload(c.alice);
+    assert.equal(await download.canImport(), true);
+    await c.choose(c.bob, c.songs[0]); await c.recheck();
+    assert.equal(await download.canImport(), true);
+  });
+
+  scenario('a song that is already downloading finishes first, and then the album is searched for', async c => {
+    const [song] = c.songs;
+    await c.choose(c.bob, song); await c.recheck();
+    const download = await c.startDownload(c.bob);
+    await c.choose(c.alice, 'album'); await c.recheck();
+    assert.equal(await download.canImport(), true);
+    assert.equal(await c.startSearch(), null, 'One download at a time');
+    await download.finish(); await c.addToLibrary(song); await c.recheck();
+    assert.deepEqual(await c.startSearch(), { looksFor: 'album', people: [c.alice.id], requestedFor: c.alice.id });
   });
 
   scenario('a song typed into the request form is found by its title on that album', async c => {

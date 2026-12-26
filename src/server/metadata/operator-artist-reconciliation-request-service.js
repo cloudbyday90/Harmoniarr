@@ -195,7 +195,7 @@ export function createOperatorArtistReconciliationRequestService({
           await acquireRequestIdentityLock({ client: queryable, requestIdentityKey: buildRequestIdentityKey({ artistName, desiredRelease }) });
           const duplicateRequest = await findSharedDuplicateRequest({ artistName,
             ...(desiredRelease.operatorTrackScope?.mode === 'tracks' ? { requestedForUserId: prepared.appUserId } : {}),
-            ...(isClearPick(desiredRelease.operatorTrackScope) ? { songPick: { userId: prepared.appUserId, scope: desiredRelease.operatorTrackScope ?? null } } : {}),
+            ...(isClearPick(desiredRelease.operatorTrackScope) ? { songPick: { scope: desiredRelease.operatorTrackScope ?? null } } : {}),
             musicbrainzReleaseId: desiredRelease.musicbrainzReleaseId ?? null,
             releaseTitle: desiredRelease.releaseTitle ?? desiredRelease.releaseGroupTitle ?? null, queryable });
           if (duplicateRequest) return null;

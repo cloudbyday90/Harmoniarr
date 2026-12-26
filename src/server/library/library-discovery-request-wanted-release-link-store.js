@@ -16,6 +16,12 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { isForPickedSongs } from './library-discovery-search-kind-sql.js';
+
+const isServedBySearch = `library_wanted_releases.metadata_release_id = library_discovery_requests.metadata_release_id
+  AND library_wanted_releases.wanted_status IN ('missing', 'partial')
+  AND ${isForPickedSongs('library_wanted_releases.evidence')} = ${isForPickedSongs('library_discovery_requests.evidence')}`;
+
 function requireTransactionalClient(client) {
   if (!client || typeof client.query !== 'function') {
     throw new TypeError('A PostgreSQL transaction client is required to synchronize discovery links.');
@@ -24,7 +30,9 @@ function requireTransactionalClient(client) {
 
 /**
  * SQL boundary for the many-to-many relationship between a shared discovery
- * request and the operator-owned wanted releases that still need it.
+ * request and the operator-owned wanted releases that still need it. A search
+ * for the album serves people who want the album, a search for songs those who
+ * picked songs.
  */
 export function createLibraryDiscoveryRequestWantedReleaseLinkStore() {
   async function syncActiveWantedReleaseLinks({ client }) {
@@ -38,8 +46,7 @@ export function createLibraryDiscoveryRequestWantedReleaseLinkStore() {
           SELECT 1
           FROM library_wanted_releases
           WHERE library_wanted_releases.id = links.wanted_release_id
-            AND library_wanted_releases.metadata_release_id = library_discovery_requests.metadata_release_id
-            AND library_wanted_releases.wanted_status IN ('missing', 'partial')
+            AND ${isServedBySearch}
         )
     `);
 
@@ -53,8 +60,7 @@ export function createLibraryDiscoveryRequestWantedReleaseLinkStore() {
         library_wanted_releases.id
       FROM library_discovery_requests
       JOIN library_wanted_releases
-        ON library_wanted_releases.metadata_release_id = library_discovery_requests.metadata_release_id
-      WHERE library_wanted_releases.wanted_status IN ('missing', 'partial')
+        ON ${isServedBySearch}
       ON CONFLICT (discovery_request_id, wanted_release_id) DO NOTHING
     `);
   }
