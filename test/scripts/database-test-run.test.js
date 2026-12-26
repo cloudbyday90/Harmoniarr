@@ -106,6 +106,22 @@ test('stopping the run starts no further file and still closes the server', asyn
   assert.deepEqual(f.calls, ['a.test.js', 'close']);
 });
 
+test('a server that cannot be prepared is replaced once, visibly, before any test has run', async (t) => {
+  const f = await fixture(t, { 'a.test.js': [passed()] }); let starts = 0;
+  const lost = (failures, options = {}) => ({ outputDir: f.outputDir, env: {}, discoverFiles: async () => ['a.test.js'], log: (line) => f.lines.push(line),
+    runFile: async () => passed(), startSharedDatabase: async () => {
+      starts += 1; if (starts <= failures) throw new Error('Connection terminated unexpectedly');
+      return { close: async () => {}, connections: () => ({ opened: 1, unanswered: 0, failed: 0 }), shared: { server: { PGHOST: 'h', PGPORT: '1', PGUSER: 'u',
+        PGPASSWORD: 'p', PGDATABASE: 'd', PGMAINTENANCE_DB: 'postgres' }, template: { databaseName: 'source', oid: '7', fingerprint: 'b'.repeat(64) } } };
+    }, ...options });
+  assert.equal((await runDatabaseTests(lost(1))).clean, true); assert.equal(starts, 2);
+  assert.equal(f.lines.filter((line) => /server could not be prepared.*Connection terminated unexpectedly.*another/iu.test(line)).length, 1);
+  starts = 0; await assert.rejects(runDatabaseTests(lost(9)), /Connection terminated unexpectedly/u); assert.equal(starts, 2);
+  const controller = new AbortController(); starts = 0;
+  await assert.rejects(runDatabaseTests(lost(9, { signal: controller.signal, startSharedDatabase: async () => { starts += 1; controller.abort(new Error('stopped')); throw new Error('lost'); } })));
+  assert.equal(starts, 1);
+});
+
 test('arguments choose the files and how many run together', () => {
   assert.deepEqual(parseDatabaseTestArguments([]), { concurrency: 3, match: null });
   assert.deepEqual(parseDatabaseTestArguments(['--concurrency=5', '--match=wanted']), { concurrency: 5, match: 'wanted' });

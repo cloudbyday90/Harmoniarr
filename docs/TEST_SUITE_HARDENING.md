@@ -54,6 +54,8 @@ status, so a failure said `500 !== 202` and nothing else.
   question a client may ask before anything else. If no answer comes within half
   a second it opens another connection. It acts only before a test has sent
   anything, never repeats a query, and the summary says how often it was needed.
+- **A server that cannot be prepared is replaced once.** This happens before any
+  test has run, and the run says so. A second failure stops the run.
 - **Scenarios take turns.** The next one waits for the one still running and says
   so. After 45 seconds it fails, naming the scenario in its way.
 - **Slow tests have room.** The nine cases are nine tests. The delivery tests

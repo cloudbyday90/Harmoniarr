@@ -89,7 +89,13 @@ export async function runDatabaseTests({ concurrency = defaultDatabaseTestConcur
   const started = Date.now(); const results = new Map();
   // Several files share one, perhaps busy, machine. The limit is there to stop a test that hangs, not a slow one.
   const environment = { [scenarioLimit]: '180000', ...createIntegrationTestEnvironment(env) };
-  const database = await startSharedDatabase({ env: environment, signal });
+  const start = () => startSharedDatabase({ env: environment, signal });
+  // A busy Docker can drop the first connections. No test has run yet, so another server cannot hide a failure.
+  const database = await start().catch((error) => {
+    signal?.throwIfAborted();
+    log(`The database server could not be prepared (${error?.message ?? error}), so another was started`);
+    return start();
+  });
   let done = 0; let connections;
 
   async function runOne(file, { again = false } = {}) {
