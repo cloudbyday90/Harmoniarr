@@ -55,8 +55,13 @@ could finish such a download. No screen allowed that.
   missing song, they share one search, and both requests finish when it arrives. If
   the file is later deleted, songs chosen on a page are searched for again; songs
   typed into the form are not.
+- **Switching to another song did nothing.** The request stayed on the first song, so
+  the new one never arrived. Now the first request is cancelled and the new pick gets
+  its own request and its own search. The same happens when someone switches from a
+  song to the whole album, or removes their pick. Songs that already arrived stay in
+  the library, and other people's requests are left alone.
 
-After the two song fixes, every test was run again: 6,539 server, 4,593 client and 758
+After the first two song fixes, every test was run again: 6,539 server, 4,593 client and 758
 script tests pass, and 740 database and 251 browser tests passed first time. Another
 13 database or browser files failed at first and passed on their own; their logs show
 dropped or timed-out database connections. Only the three Windows failures listed under
@@ -109,6 +114,14 @@ old backup, upgrading a real installation, and
 - **A song that has only just arrived.** The library knows about a new file once a
   scan has seen it, and a scan follows each import. Someone who asks for the song in
   between could still start a second search. Nothing is overwritten.
+- **A song and the whole album cannot be searched for together.** If one person is
+  waiting for an album because they follow the artist, and another picks one song from
+  it, the search is refused for both until one of them changes their choice.
+- **One song per person on each album.** The screens allow more, but picking two songs
+  from the same album blocks the search for both. Across everyone, at most two
+  different songs from one album can be searched for at once.
+- **Picked songs wait for the next regular search,** which runs every 15 minutes. Typed
+  requests are searched for straight away.
 - **Unsure matches do not count.** If a file could not be matched to a song with
   certainty, the song can still be searched for.
 - **Followers who arrive second are not listed.** If someone has already asked for
