@@ -60,6 +60,13 @@ could finish such a download. No screen allowed that.
   its own request and its own search. The same happens when someone switches from a
   song to the whole album, or removes their pick. Songs that already arrived stay in
   the library, and other people's requests are left alone.
+- **A song pick blocked the album for everyone.** If one person was waiting for an
+  album and another picked a song from it, the search was refused for both. If the
+  song was picked first, someone who then followed the artist got no request for the
+  album at all. A song picked while the album was downloading also stopped the album
+  from being added automatically. Now there is one search, for the album, and the song
+  request finishes when that song is in the library. A song that is already downloading
+  finishes first. If nobody wants the album any more, the song gets its own search.
 
 After the first two song fixes, every test was run again: 6,539 server, 4,593 client and 758
 script tests pass, and 740 database and 251 browser tests passed first time. Another
@@ -114,12 +121,16 @@ old backup, upgrading a real installation, and
 - **A song that has only just arrived.** The library knows about a new file once a
   scan has seen it, and a scan follows each import. Someone who asks for the song in
   between could still start a second search. Nothing is overwritten.
-- **A song and the whole album cannot be searched for together.** If one person is
-  waiting for an album because they follow the artist, and another picks one song from
-  it, the search is refused for both until one of them changes their choice.
+- **A picked song waits for the album.** While someone is waiting for the whole album,
+  the song is not searched for separately, even if the album cannot be found. The
+  person who picked the song sees "Queued" until it arrives.
+- **Joining a download that is already running.** If a second person starts wanting the
+  same album, or picks another song from it, while it downloads, it is not added
+  automatically when it finishes.
 - **One song per person on each album.** The screens allow more, but picking two songs
-  from the same album blocks the search for both. Across everyone, at most two
-  different songs from one album can be searched for at once.
+  from the same album blocks the search for both, unless someone else wants the whole
+  album. Across everyone, at most two different songs from one album can be searched
+  for at once.
 - **Picked songs wait for the next regular search,** which runs every 15 minutes. Typed
   requests are searched for straight away.
 - **Unsure matches do not count.** If a file could not be matched to a song with
