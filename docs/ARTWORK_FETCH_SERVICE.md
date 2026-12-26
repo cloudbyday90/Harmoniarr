@@ -181,7 +181,10 @@ Search / Browse / Library view
   │         │         ├─ Fanart.tv (release groups): fallback for CAA
   │         │         │    └─ Ingest image → create asset + assignment
   │         │         │
-  │         │         ├─ Fanart.tv (artists): primary for artist artwork
+  │         │         ├─ TheAudioDB (artists): primary for artist artwork
+  │         │         │    └─ Ingest image → create asset + assignment
+  │         │         │
+  │         │         ├─ Fanart.tv (artists): fallback for TheAudioDB
   │         │         │    └─ Ingest all image types → create assets + assignments
   │         │         │
   │         │         └─ Return the resolved URL (or { url: null } if no artwork found)
@@ -360,9 +363,10 @@ GET /api/v1/artwork/resolve?owner_type={type}&owner_id={id}&artwork_role={role}&
 2. If `artwork.fetchEnabled` is `true`:
    a. Check quota for each provider — skip if daily limit exceeded.
    b. For releases: try CAA first. For release groups: try CAA, then Fanart.tv as fallback.
-   c. For artists: try Fanart.tv.
+   c. For artists: try TheAudioDB, then Fanart.tv as fallback.
    d. If a provider returns artwork, ingest through `artwork_ingestion_service`, create assignment, increment quota, return URL (`cached: false`).
-3. If no provider returns artwork, return not-found. If any provider had quota exceeded, set `quotaExceeded: true`.
+3. If a provider fails (outage, refused key, unusable answer or image download), try the next one. A failure while saving the picture stops the lookup instead.
+4. If no provider returns artwork, return not-found. If any provider had quota exceeded, set `quotaExceeded: true`. If a provider failed, report its failure instead, so the picture is not remembered as missing.
 
 ### Batch Artwork Resolution
 
@@ -610,7 +614,7 @@ The cleanup runs inside a transaction: stale assignments are deleted, then `refr
 |---|---|---|
 | `musicbrainz_release` | CAA | — |
 | `musicbrainz_release_group` | CAA | Fanart.tv `albumcover` |
-| `musicbrainz_artist` | Fanart.tv (all types) | — |
+| `musicbrainz_artist` | TheAudioDB | Fanart.tv |
 
 ### When to Fetch
 

@@ -306,6 +306,99 @@ test('resolveArtwork falls through to Fanart.tv for release groups when CAA retu
   assert.equal(clearedFailure, true);
 });
 
+// Every service is asked through the real lookup; only the services themselves and storage are stand-ins.
+function createFallbackFixture({ ingestArtworkBuffer, ...services }) {
+  const recordedFailures = [];
+  const usedQuotas = [];
+  const asked = [];
+  const track = (name, client) => Object.fromEntries(Object.entries(client).map(([method, answer]) => [method, async () => {
+    asked.push(name);
+    return answer();
+  }]));
+  const service = createArtworkFetchService({
+    artworkPolicyService: { getArtworkRuntimePolicy: async () => ({ fetch: { enabled: true } }) },
+    artworkFetchBackoffService: {
+      clearFailure: async () => {},
+      recordFailure: async (failure) => { recordedFailures.push(failure.failureCode); return null; },
+      shouldBackoff: async () => ({ active: false, retryAfterAt: null }),
+    },
+    artworkQuotaService: {
+      isQuotaExceeded: async () => false,
+      incrementQuota: async (provider) => { usedQuotas.push(provider); },
+    },
+    artworkIngestionService: { ingestArtworkBuffer: ingestArtworkBuffer ?? (async () => ({ asset: { id: 'asset-1' } })) },
+    artworkAssignmentService: { assignPreferredArtwork: async () => ({}) },
+    listArtworkAssignmentsFn: async () => [],
+    downloadImageFn: services.downloadImageFn ?? (async () => Buffer.from([0xFF])),
+    ...Object.fromEntries(['coverArtArchiveClient', 'fanartTvClient', 'theAudioDbClient']
+      .filter((name) => services[name]).map((name) => [name, track(name, services[name])])),
+  });
+  return { asked, recordedFailures, service, usedQuotas };
+}
+
+const unavailable = (code) => Object.assign(new Error(`${code} fixture`), { code });
+const failing = (code) => () => { throw unavailable(code); };
+const artistRequest = { artworkRole: 'artist_thumbnail', ownerId: 'artist-1', ownerType: 'musicbrainz_artist' };
+const albumRequest = { artworkRole: 'cover_front', ownerId: 'album-1', ownerType: 'musicbrainz_release_group' };
+const artistThumb = (url) => () => [{ imageType: 'artistthumb', url }];
+
+test('an artist picture comes from Fanart.tv when TheAudioDB fails', async () => {
+  const { service, usedQuotas } = createFallbackFixture({
+    theAudioDbClient: { fetchArtistImages: failing('theaudiodb_unavailable') },
+    fanartTvClient: { fetchArtistImages: artistThumb('https://assets.fanart.tv/thumb.jpg') },
+  });
+
+  assert.equal((await service.resolveArtwork(artistRequest)).sourceProvider, 'fanartTv');
+  assert.deepEqual(usedQuotas, ['fanartTv']);
+});
+
+test('an artist picture comes from Fanart.tv when the TheAudioDB picture cannot be downloaded', async () => {
+  const { service } = createFallbackFixture({
+    theAudioDbClient: { fetchArtistImages: artistThumb('https://www.theaudiodb.com/thumb.jpg') },
+    fanartTvClient: { fetchArtistImages: artistThumb('https://assets.fanart.tv/thumb.jpg') },
+    downloadImageFn: async (url) => {
+      if (url.includes('theaudiodb')) throw unavailable('artwork_image_unavailable');
+      return Buffer.from([0xFF]);
+    },
+  });
+
+  assert.equal((await service.resolveArtwork(artistRequest)).sourceProvider, 'fanartTv');
+});
+
+test('an album cover comes from Fanart.tv when Cover Art Archive fails', async () => {
+  const { service } = createFallbackFixture({
+    coverArtArchiveClient: { fetchFrontImage: failing('coverartarchive_unavailable') },
+    fanartTvClient: { fetchAlbumImages: () => [{ imageType: 'albumcover', url: 'https://assets.fanart.tv/album.jpg' }] },
+  });
+
+  assert.equal((await service.resolveArtwork(albumRequest)).sourceProvider, 'fanartTv');
+});
+
+test('a failed picture service is still reported when no other service has the picture', async () => {
+  for (const fetchArtistImages of [() => [], failing('fanarttv_unavailable')]) {
+    const { asked, recordedFailures, service } = createFallbackFixture({
+      theAudioDbClient: { fetchArtistImages: failing('theaudiodb_unavailable') },
+      fanartTvClient: { fetchArtistImages },
+    });
+
+    await assert.rejects(service.resolveArtwork(artistRequest), { code: 'theaudiodb_unavailable' });
+    assert.deepEqual(asked, ['theAudioDbClient', 'fanartTvClient']);
+    // Remembering this as "no picture" would hide the artist's picture for hours after the service is back.
+    assert.deepEqual(recordedFailures, []);
+  }
+});
+
+test('a failure while saving a picture stops the lookup instead of asking the next service', async () => {
+  const { asked, service } = createFallbackFixture({
+    theAudioDbClient: { fetchArtistImages: artistThumb('https://www.theaudiodb.com/thumb.jpg') },
+    fanartTvClient: { fetchArtistImages: artistThumb('https://assets.fanart.tv/thumb.jpg') },
+    ingestArtworkBuffer: failing('ENOSPC'),
+  });
+
+  await assert.rejects(service.resolveArtwork(artistRequest), { code: 'ENOSPC' });
+  assert.deepEqual(asked, ['theAudioDbClient']);
+});
+
 test('resolveArtwork skips CAA when quota is exceeded', async () => {
   const quotaService = {
     isQuotaExceeded: async (provider) => provider === 'coverArtArchive',

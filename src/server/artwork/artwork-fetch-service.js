@@ -71,6 +71,17 @@ const backoffResult = {
 };
 const quotaExceededResult = { url: null, assetId: null, cached: false, sourceProvider: null, quotaExceeded: true };
 
+/** Marks a picture service's own failure, so that a failure of ours never moves on to the next service. */
+class PictureServiceFailure extends Error {}
+
+async function askPictureService(request) {
+  try {
+    return await request();
+  } catch (cause) {
+    throw new PictureServiceFailure('A picture service failed', { cause });
+  }
+}
+
 export function createArtworkFetchService({
   artworkPolicyService = createArtworkPolicyService(),
   artworkIngestionService = createArtworkIngestionService({ artworkPolicyService }),
@@ -95,7 +106,7 @@ export function createArtworkFetchService({
       return null;
     }
 
-    const result = await coverArtArchiveClient.fetchFrontImage({ mbid, mbidType, limits });
+    const result = await askPictureService(() => coverArtArchiveClient.fetchFrontImage({ mbid, mbidType, limits }));
     if (!result) return null;
 
     if (artworkQuotaService) {
@@ -152,12 +163,9 @@ export function createArtworkFetchService({
     const targetTypes = roleToImageType[artworkRole];
     if (!targetTypes) return null;
 
-    let images;
-    if (isArtist) {
-      images = await fanartTvClient.fetchArtistImages({ mbid: ownerId });
-    } else {
-      images = await fanartTvClient.fetchAlbumImages({ mbid: ownerId });
-    }
+    const images = await askPictureService(() => (isArtist
+      ? fanartTvClient.fetchArtistImages({ mbid: ownerId })
+      : fanartTvClient.fetchAlbumImages({ mbid: ownerId })));
 
     if (!images || images.length === 0) return null;
 
@@ -165,7 +173,7 @@ export function createArtworkFetchService({
     const match = images.find((img) => typeList.includes(img.imageType));
     if (!match) return null;
 
-    const buffer = await downloadImageFn(match.url, { sourceProvider: 'fanartTv', limits });
+    const buffer = await askPictureService(() => downloadImageFn(match.url, { sourceProvider: 'fanartTv', limits }));
     if (!buffer) return null;
     const resolvedRole = isReleaseGroup ? 'cover_front' : (fanartRoleMap[match.imageType] ?? artworkRole);
 
@@ -219,7 +227,7 @@ export function createArtworkFetchService({
     const targetImageType = roleToImageType[artworkRole];
     if (!targetImageType) return null;
 
-    const images = await theAudioDbClient.fetchArtistImages({ mbid: ownerId });
+    const images = await askPictureService(() => theAudioDbClient.fetchArtistImages({ mbid: ownerId }));
     if (!images || images.length === 0) return null;
 
     const match = images.find((img) => img.imageType === targetImageType)
@@ -231,7 +239,7 @@ export function createArtworkFetchService({
         artworkRole === 'artist_logo' && ['artistlogo', 'artistclearart'].includes(img.imageType));
     if (!match) return null;
 
-    const buffer = await downloadImageFn(match.url, { sourceProvider: 'theAudioDb', limits });
+    const buffer = await askPictureService(() => downloadImageFn(match.url, { sourceProvider: 'theAudioDb', limits }));
     if (!buffer) return null;
     const resolvedRole = theAudioDbRoleMap[match.imageType] ?? artworkRole;
 
@@ -299,73 +307,45 @@ export function createArtworkFetchService({
     const isRelease = ownerType === 'musicbrainz_release';
     const isReleaseGroup = ownerType === 'musicbrainz_release_group';
     const isArtist = ownerType === 'musicbrainz_artist';
+    const request = { artworkRole, limits: policy.limits, ownerId, ownerType, refresh };
+
+    const pictureServices = [];
+    if (coverArtArchiveClient && (isRelease || isReleaseGroup)) {
+      const mbidType = isReleaseGroup ? 'release-group' : 'release';
+      pictureServices.push(['coverArtArchive', () => resolveFromCaa({ ...request, mbid: ownerId, mbidType })]);
+    }
+    if (theAudioDbClient && isArtist) {
+      pictureServices.push(['theAudioDb', () => resolveFromTheAudioDb(request)]);
+    }
+    if (fanartTvClient && (isReleaseGroup || isArtist)) {
+      pictureServices.push(['fanartTv', () => resolveFromFanartTv(request)]);
+    }
 
     let anyQuotaExceeded = false;
     let attemptedFetch = false;
+    let firstFailure = null;
 
-    if (isRelease || isReleaseGroup) {
-      if (coverArtArchiveClient) {
-        if (artworkQuotaService && await artworkQuotaService.isQuotaExceeded('coverArtArchive')) {
-          anyQuotaExceeded = true;
-        } else {
-          attemptedFetch = true;
-          const caaResult = await resolveFromCaa({
-            artworkRole,
-            limits: policy.limits,
-            mbid: ownerId,
-            mbidType: isReleaseGroup ? 'release-group' : 'release',
-            ownerId,
-            ownerType,
-            refresh,
-          });
-          if (caaResult) {
-            await resolvedArtworkFetchBackoffService.clearFailure({ artworkRole, ownerId, ownerType });
-            return caaResult;
-          }
-        }
+    for (const [provider, resolveFromService] of pictureServices) {
+      if (artworkQuotaService && await artworkQuotaService.isQuotaExceeded(provider)) {
+        anyQuotaExceeded = true;
+        continue;
       }
 
-      if (isReleaseGroup && fanartTvClient) {
-        if (artworkQuotaService && await artworkQuotaService.isQuotaExceeded('fanartTv')) {
-          anyQuotaExceeded = true;
-        } else {
-          attemptedFetch = true;
-          const fanarResult = await resolveFromFanartTv({ artworkRole, ownerId, ownerType, limits: policy.limits, refresh });
-          if (fanarResult) {
-            await resolvedArtworkFetchBackoffService.clearFailure({ artworkRole, ownerId, ownerType });
-            return fanarResult;
-          }
+      attemptedFetch = true;
+      try {
+        const result = await resolveFromService();
+        if (result) {
+          await resolvedArtworkFetchBackoffService.clearFailure({ artworkRole, ownerId, ownerType });
+          return result;
         }
+      } catch (error) {
+        if (!(error instanceof PictureServiceFailure)) throw error;
+        firstFailure ??= error;
       }
     }
 
-    if (isArtist) {
-      if (theAudioDbClient) {
-        if (artworkQuotaService && await artworkQuotaService.isQuotaExceeded('theAudioDb')) {
-          anyQuotaExceeded = true;
-        } else {
-          attemptedFetch = true;
-          const theaudiodbResult = await resolveFromTheAudioDb({ artworkRole, ownerId, ownerType, limits: policy.limits, refresh });
-          if (theaudiodbResult) {
-            await resolvedArtworkFetchBackoffService.clearFailure({ artworkRole, ownerId, ownerType });
-            return theaudiodbResult;
-          }
-        }
-      }
-
-      if (fanartTvClient) {
-        if (artworkQuotaService && await artworkQuotaService.isQuotaExceeded('fanartTv')) {
-          anyQuotaExceeded = true;
-        } else {
-          attemptedFetch = true;
-          const fanarResult = await resolveFromFanartTv({ artworkRole, ownerId, ownerType, limits: policy.limits, refresh });
-          if (fanarResult) {
-            await resolvedArtworkFetchBackoffService.clearFailure({ artworkRole, ownerId, ownerType });
-            return fanarResult;
-          }
-        }
-      }
-    }
+    // A service that failed may still have the picture, so do not remember this as "no picture".
+    if (firstFailure) throw firstFailure.cause;
 
     if (!refresh && attemptedFetch && !anyQuotaExceeded) {
       const failureState = await resolvedArtworkFetchBackoffService.recordFailure({
