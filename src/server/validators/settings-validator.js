@@ -43,17 +43,6 @@ function createSettingsValidationError(message) {
   return createApiError(400, 'validation_error', message);
 }
 
-const supportedArtworkProviders = new Set([
-  'appleMusic',
-  'coverArtArchive',
-  'deezer',
-  'discogs',
-  'fanartTv',
-  'spotify',
-  'theAudioDb',
-  'tidal',
-]);
-
 const settingDefinitions = {
   system: {
     baseUrl: {
@@ -154,32 +143,6 @@ const settingDefinitions = {
     fetchEnabled: {
       defaultValue: true,
       normalize: normalizeBooleanSetting('artwork.fetchEnabled'),
-    },
-    providerOrder: {
-      defaultValue: ['coverArtArchive'],
-      normalize(value) {
-        if (!Array.isArray(value) || value.length === 0) {
-          throw createSettingsValidationError('artwork.providerOrder must be a non-empty array');
-        }
-
-        const normalized = value.map((entry) => {
-          if (typeof entry !== 'string') {
-            throw createSettingsValidationError('artwork.providerOrder entries must be strings');
-          }
-
-          return entry.trim();
-        });
-
-        if (normalized.some((entry) => entry.length === 0)) {
-          throw createSettingsValidationError('artwork.providerOrder entries must be non-empty strings');
-        }
-
-        if (normalized.some((entry) => !supportedArtworkProviders.has(entry))) {
-          throw createSettingsValidationError(`artwork.providerOrder entries must be one of ${[...supportedArtworkProviders].join(', ')}`);
-        }
-
-        return [...new Set(normalized)];
-      },
     },
     captureEmbedded: {
       defaultValue: true,

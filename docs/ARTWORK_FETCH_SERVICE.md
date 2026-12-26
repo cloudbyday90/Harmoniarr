@@ -29,7 +29,6 @@ It covers:
 | Artwork cleanup/retention | Working — admin worker prunes unassigned assets |
 | Client-side CAA fetch | Working — `ArtworkImage.vue` fetches `coverartarchive.org` directly from the browser (third-tier fallback) |
 | Settings infrastructure | Working — `encrypted_secrets` table, provider credential patterns |
-| `providerOrder` setting | Working — `fanartTv` and `coverArtArchive` in validated values |
 | Artwork file serving endpoint | Working — `GET /api/v1/artwork/assets/:assetId/file` |
 | Server-side CAA proxy | Working — CAA images downloaded server-side, ingested, cached locally |
 | Fanart.tv integration | Working — artist images fetched, ingested, cached locally |
@@ -293,7 +292,6 @@ This avoids requiring a local `metadata_*` row before resolving artwork — sear
 | Namespace | Key | Type | Default | Notes |
 |---|---|---|---|---|
 | `artwork` | `dailyQuotaLimit` | `integer` | `1000` | Daily request limit per provider |
-| `artwork` | `providerOrder` | `string[]` | `['coverArtArchive']` | `fanartTv` also supported |
 
 Encrypted secrets:
 
@@ -609,6 +607,8 @@ The cleanup runs inside a transaction: stale assignments are deleted, then `refr
 ## Fetch Strategies
 
 ### Provider Priority
+
+The order is fixed and is not a setting.
 
 | Owner Type | Primary | Fallback |
 |---|---|---|

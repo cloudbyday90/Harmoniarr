@@ -74,7 +74,6 @@ export function buildSettingsUpdatePayload(form) {
       fetchEnabled: form.artwork.fetchEnabled,
       maxOriginalDimensionPixels: form.artwork.maxOriginalDimensionPixels,
       maxOriginalFileSizeBytes: form.artwork.maxOriginalFileSizeBytes,
-      providerOrder: parseCommaSeparatedStrings(form.artwork.providerOrderText, 'Artwork provider order'),
       refetchMissingAutomatically: form.artwork.refetchMissingAutomatically,
       refreshAfterImport: form.artwork.refreshAfterImport,
       refreshAfterLibraryScan: form.artwork.refreshAfterLibraryScan,

@@ -48,13 +48,12 @@ export async function runDeploymentMemoryWorkload({ pool, dimension, callerBytes
     } });
     let policy;
     const application = createApp({ clientDistDir: '/app/client-dist', packageJsonPath: '/app/package.json', createArtworkModule: options => {
-      // Keep the actual settings/storage owner; only this fixture's policy maxima
-      // and provider order differ from the fresh-install defaults.
+      // Keep the actual settings/storage owner; only this fixture's size limits
+      // differ from the fresh-install defaults.
       const base = createArtworkModule(options); const original = base.artworkPolicyService;
       const artworkPolicyService = { getArtworkRuntimePolicy: async () => {
         policy = await original.getArtworkRuntimePolicy();
-        return { ...policy, fetch: { ...policy.fetch, providerOrder: ['fanartTv'] },
-          limits: { maxOriginalFileSizeBytes: 100 * 1024 ** 2, maxOriginalDimensionPixels: 8192 } };
+        return { ...policy, limits: { maxOriginalFileSizeBytes: 100 * 1024 ** 2, maxOriginalDimensionPixels: 8192 } };
       } };
       const ingestion = createArtworkIngestionService({ artworkPolicyService, artworkIngestionAdmission: gate,
         prepareArtworkAssetFn: input => prepareArtworkAsset({ ...input, transformArtworkBufferFn: worker.processArtworkBuffer }),

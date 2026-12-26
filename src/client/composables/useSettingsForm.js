@@ -51,7 +51,6 @@ export function useSettingsForm({
       fetchEnabled: true,
       maxOriginalDimensionPixels: 4000,
       maxOriginalFileSizeBytes: 20971520,
-      providerOrderText: 'coverArtArchive',
       refetchMissingAutomatically: false,
       refreshAfterImport: true,
       refreshAfterLibraryScan: false,
@@ -160,7 +159,6 @@ export function useSettingsForm({
     Object.assign(form.artwork, {
       ...payload.settings.artwork,
       derivativeSizesText: formatCommaSeparatedList(payload.settings.artwork?.derivativeSizes),
-      providerOrderText: formatCommaSeparatedList(payload.settings.artwork?.providerOrder),
     });
     Object.assign(form.security, payload.settings.security);
     Object.assign(form.system, payload.settings.system);

@@ -88,7 +88,6 @@ export function buildArtworkRuntimePolicy({
     fetch: {
       dailyQuotaLimit: artworkSettings.dailyQuotaLimit ?? 1000,
       enabled: artworkSettings.fetchEnabled ?? true,
-      providerOrder: artworkSettings.providerOrder ?? ['coverArtArchive'],
       refetchMissingAutomatically: artworkSettings.refetchMissingAutomatically ?? false,
     },
     limits: {

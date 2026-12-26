@@ -480,7 +480,6 @@ Artwork handling should be operator-configurable, but it should remain asynchron
 Recommended artwork settings:
 
 - Enable or disable external artwork fetching globally.
-- Preferred provider order for release, release-group, and artist artwork.
 - Whether embedded artwork extracted from imported files is eligible to become a durable asset.
 - Whether candidate-folder artwork is eligible to become a durable asset.
 - Which derivative sizes and formats should be generated for UI use.

@@ -7,14 +7,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadSettings } from '../../src/server/settings.js';
 
-test('a saved Fanart.tv switch from an older version is ignored, because the keys decide', async () => {
+test('settings that an older version saved and nothing uses any more are ignored', async () => {
   const settings = await loadSettings({ query: async () => ({ rows: [
     { namespace: 'artwork', setting_key: 'fanartTvEnabled', setting_value: true },
+    { namespace: 'artwork', setting_key: 'providerOrder', setting_value: ['fanartTv'] },
     { namespace: 'providers', setting_key: 'fanartTvEnabled', setting_value: true },
     { namespace: 'providers', setting_key: 'spotifyEnabled', setting_value: true },
   ] }) });
 
   assert.equal('fanartTvEnabled' in settings.artwork, false);
+  assert.equal('providerOrder' in settings.artwork, false);
   assert.equal('fanartTvEnabled' in settings.providers, false);
   assert.equal(settings.providers.spotifyEnabled, true);
 });

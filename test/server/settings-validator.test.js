@@ -31,7 +31,6 @@ test('normalizeSettingsPatch accepts artwork worker configuration settings', () 
       derivativeSizes: [320, 640, 1280],
       maxOriginalDimensionPixels: 4096,
       maxOriginalFileSizeBytes: 33554432,
-      providerOrder: ['coverArtArchive', 'discogs'],
       refetchMissingAutomatically: true,
       refreshAfterImport: false,
       refreshAfterLibraryScan: true,
@@ -61,10 +60,6 @@ test('normalizeSettingsPatch accepts artwork worker configuration settings', () 
     value: 33554432,
   }, {
     namespace: 'artwork',
-    settingKey: 'providerOrder',
-    value: ['coverArtArchive', 'discogs'],
-  }, {
-    namespace: 'artwork',
     settingKey: 'refetchMissingAutomatically',
     value: true,
   }, {
@@ -80,19 +75,6 @@ test('normalizeSettingsPatch accepts artwork worker configuration settings', () 
     settingKey: 'refreshAfterMetadataRefresh',
     value: true,
   }]);
-});
-
-test('normalizeSettingsPatch rejects unknown artwork providers', () => {
-  assert.throws(
-    () => normalizeSettingsPatch({
-      artwork: {
-        providerOrder: ['coverArtArchive', 'unknownProvider'],
-      },
-    }),
-    (error) => error?.status === 400
-      && error?.code === 'validation_error'
-      && error?.message === 'artwork.providerOrder entries must be one of appleMusic, coverArtArchive, deezer, discogs, fanartTv, spotify, theAudioDb, tidal',
-  );
 });
 
 test('normalizeSettingsPatch accepts explicit download path mappings', () => {

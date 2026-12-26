@@ -17,7 +17,6 @@ function createSettingsPayload(overrides = {}) {
         fetchEnabled: false,
         maxOriginalDimensionPixels: 2000,
         maxOriginalFileSizeBytes: 10485760,
-        providerOrder: ['coverArtArchive', 'fanartTv'],
         refetchMissingAutomatically: true,
         refreshAfterImport: false,
         refreshAfterLibraryScan: true,
@@ -86,7 +85,6 @@ test('useSettingsForm loadSettings fetches and applies settings', async () => {
   assert.equal(form.security.enforceHttps, true);
   assert.equal(form.artwork.fetchEnabled, false);
   assert.equal(form.artwork.derivativeSizesText, '128, 256');
-  assert.equal(form.artwork.providerOrderText, 'coverArtArchive, fanartTv');
   assert.equal(form.library.autoStartDownloadsAfterSelection, false);
   assert.equal(form.library.discoveryBatchSize, 10);
   assert.equal(form.slskd.baseUrl, 'http://slskd:5030');

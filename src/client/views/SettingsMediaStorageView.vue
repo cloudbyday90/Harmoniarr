@@ -306,12 +306,7 @@ onBeforeUnmount(() => { quotaHistory.destroy(); });
                 <input type="checkbox" v-model="form.artwork.fetchEnabled" />
                 <span>Download cover art from the internet</span>
               </label>
-              <p class="cfg-field-hint">Searches online sources for album covers automatically.</p>
-              <div class="hx-field" v-if="form.artwork.fetchEnabled">
-                <label class="hx-field-label" for="settings-storage-provider-order-text">Sources to try</label>
-                <input id="settings-storage-provider-order-text" class="hx-input" v-model="form.artwork.providerOrderText" placeholder="coverArtArchive" />
-                <p class="cfg-field-hint">Try sources in order, separated by commas. <code>coverArtArchive</code> is the default and the main free option (Cover Art Archive).</p>
-              </div>
+              <p class="cfg-field-hint">Album covers come from Cover Art Archive and artist pictures from TheAudioDB. Fanart.tv fills the gaps once its key is saved under Connections.</p>
               <div class="hx-field" v-if="form.artwork.fetchEnabled">
                 <label class="hx-field-label" for="settings-storage-daily-quota-limit">Daily request limit</label>
                 <input id="settings-storage-daily-quota-limit" class="hx-input" v-model.number="form.artwork.dailyQuotaLimit" type="number" min="1" max="100000" step="1" />

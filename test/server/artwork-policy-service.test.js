@@ -31,7 +31,6 @@ test('buildArtworkRuntimePolicy converts settings into shared worker-facing poli
           fetchEnabled: true,
           maxOriginalDimensionPixels: 4096,
           maxOriginalFileSizeBytes: 33554432,
-          providerOrder: ['coverArtArchive', 'discogs'],
           refetchMissingAutomatically: true,
           refreshAfterImport: false,
           refreshAfterLibraryScan: true,
@@ -67,7 +66,6 @@ test('buildArtworkRuntimePolicy converts settings into shared worker-facing poli
     fetch: {
       dailyQuotaLimit: 1000,
       enabled: true,
-      providerOrder: ['coverArtArchive', 'discogs'],
       refetchMissingAutomatically: true,
     },
     limits: {
@@ -97,7 +95,6 @@ test('createArtworkPolicyService reuses the shared settings payload for overview
         fetchEnabled: true,
         maxOriginalDimensionPixels: 4000,
         maxOriginalFileSizeBytes: 20971520,
-        providerOrder: ['coverArtArchive'],
         refetchMissingAutomatically: false,
         refreshAfterImport: true,
         refreshAfterLibraryScan: false,
@@ -142,7 +139,6 @@ test('createArtworkPolicyService reuses the shared settings payload for overview
     fetch: {
       dailyQuotaLimit: 1000,
       enabled: true,
-      providerOrder: ['coverArtArchive'],
       refetchMissingAutomatically: false,
     },
     limits: {
