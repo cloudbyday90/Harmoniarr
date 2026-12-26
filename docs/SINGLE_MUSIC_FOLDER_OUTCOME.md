@@ -44,6 +44,24 @@ could finish such a download. No screen allowed that.
   that download is marked "Blocked", with a reason, and the others carry on. It
   becomes ready again by itself if the person or the file comes back. Other errors,
   such as a database failure, are still shown as errors.
+- **Songs chosen on an artist or album page were never downloaded.** The choice was
+  saved, but no request was made. Following an artist could also fail to make
+  requests once an album's songs were loaded. Both were older bugs, caused by one
+  wrong setting in how the app is put together. Tests did not use that setting, so
+  they missed it. A test now makes both choices through the running app.
+- **A song the library already has is not downloaded again.** This covers songs
+  chosen on an artist or album page and songs typed into the request form. The
+  request is marked "In library" straight away. When two people choose the same
+  missing song, they share one search, and both requests finish when it arrives. If
+  the file is later deleted, songs chosen on a page are searched for again; songs
+  typed into the form are not.
+
+After the two song fixes, every test was run again: 6,539 server, 4,593 client and 758
+script tests pass, and 740 database and 251 browser tests passed first time. Another
+13 database or browser files failed at first and passed on their own; their logs show
+dropped or timed-out database connections. Only the three Windows failures listed under
+Checks remain. In the real-app check, two more people asked for a song from an album
+that had already arrived. Nothing more was searched for or downloaded.
 
 ## Different from the plan
 
@@ -88,12 +106,11 @@ old backup, upgrading a real installation, and
 
 ## Known limits
 
-- **One song, two people, at different times.** If someone asks for a single song
-  that another person already received, Harmoniarr may download it again and then
-  stop, because the file already exists. An admin sees it as blocked and nothing
-  is overwritten, but the second person's request stays open. This was already so
-  for people without a personal folder; it now applies to everyone. It was found
-  by reading the code and has not been reproduced. Full albums are not affected.
+- **A song that has only just arrived.** The library knows about a new file once a
+  scan has seen it, and a scan follows each import. Someone who asks for the song in
+  between could still start a second search. Nothing is overwritten.
+- **Unsure matches do not count.** If a file could not be matched to a song with
+  certainty, the song can still be searched for.
 - **Followers who arrive second are not listed.** If someone has already asked for
   an album, a follower of the artist gets no request of their own, so no name.
 - **Plex decides who can play what.** The names are a record, not a permission.
@@ -103,4 +120,7 @@ old backup, upgrading a real installation, and
 - Nothing needs to be done. New albums go to the shared folder from the first
   start.
 - Old personal folders can stay where they are. Moving them by hand was not
-  tested, and single songs delivered there could be asked for again.
+  tested. Single songs delivered there count as in the library once a scan has
+  matched them.
+- Songs people chose earlier on an artist or album page may start downloading,
+  because those choices now work.
