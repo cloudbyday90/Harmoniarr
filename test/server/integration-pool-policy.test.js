@@ -11,7 +11,7 @@ import { buildIntegrationPoolConfig, buildIntegrationPoolEnvironment } from '../
 import { buildPoolConfig } from '../../src/server/database.js';
 
 test('direct and app fixture policy share bounded defaults, including partial injected configs', () => {
-  const defaults = { allowExitOnIdle: true, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 1000, max: 2, maxUses: 25 };
+  const defaults = { allowExitOnIdle: true, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 60_000, max: 2, maxUses: 7_500 };
   assert.deepEqual(buildIntegrationPoolConfig({ containerStopTimeoutMs: 1234 }), defaults);
   const appConfig = buildPoolConfig(buildIntegrationPoolEnvironment());
   for (const [key, value] of Object.entries(defaults)) assert.equal(appConfig[key], value);

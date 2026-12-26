@@ -81,10 +81,11 @@ export function resolveIntegrationTestRuntimeConfig(env = process.env) {
       'HARMONIARR_INTEGRATION_PG_POOL_CONNECTION_TIMEOUT_MS',
       10_000,
     ),
+    // Keep connections open: Docker Desktop sometimes never answers a new one, however long the wait.
     poolIdleTimeoutMs: parsePositiveInteger(
       env.HARMONIARR_INTEGRATION_PG_POOL_IDLE_TIMEOUT_MS,
       'HARMONIARR_INTEGRATION_PG_POOL_IDLE_TIMEOUT_MS',
-      1_000,
+      60_000,
     ),
     poolMax: parsePositiveInteger(
       env.HARMONIARR_INTEGRATION_PG_POOL_MAX,
@@ -94,7 +95,7 @@ export function resolveIntegrationTestRuntimeConfig(env = process.env) {
     poolMaxUses: parsePositiveInteger(
       env.HARMONIARR_INTEGRATION_PG_POOL_MAX_USES,
       'HARMONIARR_INTEGRATION_PG_POOL_MAX_USES',
-      25,
+      7_500,
     ),
     postgresImage: env.HARMONIARR_INTEGRATION_POSTGRES_IMAGE ?? 'postgres:18-alpine',
     scenarioTimeoutMs: parsePositiveInteger(
