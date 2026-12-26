@@ -41,8 +41,14 @@ suite('Eligible quality-review shortlist through current PostgreSQL and HTTP', (
       assert.deepEqual(Object.keys(detail.matchChoices[0]).sort(), ['fileCount', 'formats', 'id', 'totalSizeBytes']);
       assert.doesNotMatch(JSON.stringify(detail), /normalizedPayload|sourceSearchId|folderPath|source-user|rawPayload/u);
       assert.equal((await select(owner, f.sibling.wantedId, eligible.id, 'foreign-target')).response.status, 404);
-      assert.equal((await select(owner, f.wantedId, 'not-a-uuid', 'malformed')).response.status, 400);
-      const foreign = await seedQualityReviewAlternative(f, { sourceSearchId: 'another-search' });
+      for (const [index, malformed] of ['not-a-uuid', '%00'].entries()) {
+        assert.equal((await select(owner, f.wantedId, malformed, `malformed-${index}`)).response.status, 400);
+        for (const action of ['use', 'reject']) {
+          const { response, payload } = await owner.requestJson(`/api/v1/acquisition/releases/${f.wantedId}/matches/${malformed}/${action}`,
+            { method: 'POST', json: {}, headers: { 'Idempotency-Key': `malformed-${action}-${index}` } });
+          assert.deepEqual([action, response.status, payload.error.code], [action, 404, 'music_queue_match_not_found']);
+        }
+      }      const foreign = await seedQualityReviewAlternative(f, { sourceSearchId: 'another-search' });
       assert.equal((await select(owner, f.wantedId, foreign.id, 'foreign-source')).response.status, 409);
       assert.equal((await select(owner, f.wantedId, f.candidateId, 'rejected-download')).response.status, 409);
       assert.equal(await selectedCount(f.pool), 0);

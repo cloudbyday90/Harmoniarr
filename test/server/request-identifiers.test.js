@@ -31,8 +31,8 @@ test('every ID in an address is replaced before the route sees it, and anything 
   });
 });
 
-test('every name used in an address is either one of our IDs or known to belong to slskd', () => {
-  const slskdNames = ['id', 'searchId', 'username'];
+test('every name used in an address is one of our IDs, checked by its own route, or known to belong to slskd', () => {
+  const others = ['matchId', 'id', 'searchId', 'username'];
   const used = new Set(serverRouteInventory.flatMap(({ path }) => [...path.matchAll(/:(\w+)/gu)].map(([, name]) => name)));
-  assert.deepEqual([...used].filter(name => !slskdNames.includes(name)).sort(), [...harmoniarrIdNames].sort());
+  assert.deepEqual([...used].filter(name => !others.includes(name)).sort(), [...harmoniarrIdNames].sort());
 });

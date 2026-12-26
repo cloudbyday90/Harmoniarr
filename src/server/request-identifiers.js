@@ -7,9 +7,12 @@ const idPattern = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 /** The standard empty UUID, which nothing in Harmoniarr or MusicBrainz has. */
 const nobody = '00000000-0000-0000-0000-000000000000';
 
-/** Every name for one of our own IDs in an address. Names and IDs that belong to slskd are not here. */
+/**
+ * Every name for one of our own IDs in an address, except matchId: the routes that take one check it against the release's
+ * own matches and say what is wrong. Names and IDs that belong to slskd are not here either.
+ */
 export const harmoniarrIdNames = Object.freeze(['artistId', 'assetId', 'backupArtifactId', 'collectionItemId', 'decisionId',
-  'importCandidateFileId', 'importCandidateId', 'intentId', 'lockId', 'matchId', 'mediaRequestId', 'metadataReleaseId',
+  'importCandidateFileId', 'importCandidateId', 'intentId', 'lockId', 'mediaRequestId', 'metadataReleaseId',
   'refreshTokenId', 'releaseGroupId', 'releaseId', 'runId', 'userId', 'wantedReleaseId']);
 
 export const isId = (value) => typeof value === 'string' && idPattern.test(value);
