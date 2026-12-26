@@ -22,6 +22,7 @@ import { getPool } from '../database.js';
 import { createLibraryMediaRequestStore } from '../library/library-media-request-store.js';
 import { createLibrarySongPresenceStore } from '../library/library-song-presence-store.js';
 import { normalizeMetadataReleaseDateForDateColumn } from './metadata-release-date-normalization.js';
+import { isClearPick, isReplacedSongPick } from './operator-track-scope-policy.js';
 
 function normalizeQuery(value) {
   if (typeof value !== 'string') {
@@ -137,11 +138,35 @@ export function createOperatorArtistReconciliationRequestService({
     return metadataTrackIds.every(id => present.includes(id));
   }
 
+  /** Cancels this person's open song requests for songs they no longer pick. */
+  async function cancelReplacedSongRequests({ prepared, artistName, releaseGroups }) {
+    const pickByReleaseGroupId = new Map(releaseGroups.map(group => [group.id, group.operatorState?.operatorTrackScope]));
+    const listReplaced = async queryable => (await resolvedLibraryMediaRequestStore.listOpenSongRequests({
+      userId: prepared.appUserId, metadataArtistId: prepared.metadataArtistId, queryable,
+    })).filter(request => pickByReleaseGroupId.has(request.metadataReleaseGroupId)
+      && isReplacedSongPick(request.scope, pickByReleaseGroupId.get(request.metadataReleaseGroupId)));
+    if ((await listReplaced()).length === 0) return 0;
+    return withTransaction(async queryable => {
+      await queryable.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+      await publicationGuard.lockContext({ prepared, queryable });
+      const replaced = await listReplaced(queryable);
+      for (const request of replaced) {
+        await resolvedLibraryMediaRequestStore.updateRequestState({ mediaRequestId: request.id, newState: 'cancelled', queryable });
+        await insertSharedMediaRequestEvent({ actorUserId: prepared.appUserId, details: { automationSource: 'operator_artist_reconciliation',
+          previousState: request.requestState, snapshotId: prepared.snapshotId, snapshotRevision: prepared.snapshotRevision },
+        eventType: 'cancelled', mediaRequestId: request.id, reason: 'No longer picked', queryable });
+      }
+      await publicationGuard.assertSourceCurrent({ prepared, artistName, queryable });
+      return replaced.length;
+    });
+  }
+
   async function materializeDesiredReleaseRequests({
     appUserId,
     metadataArtistId,
     artistName,
     desiredReleases = [],
+    releaseGroups = [],
     snapshotId,
     snapshotRevision,
     workerContext,
@@ -154,8 +179,11 @@ export function createOperatorArtistReconciliationRequestService({
     const createdRequests = [];
     let duplicateSuppressedCount = 0;
     let skippedRequestCount = 0;
+    let cancelledRequestCount = 0;
+    const needsDiscovery = () => (createdRequestIds.length > 0 || cancelledRequestCount > 0) && typeof reconcileDiscoveryRequests === 'function';
 
     try {
+      if (releaseGroups.length > 0) cancelledRequestCount = await cancelReplacedSongRequests({ prepared, artistName, releaseGroups });
       for (const desiredRelease of eligibleDesiredReleases) {
         if (!desiredRelease?.eligibleForDownstreamWork) { skippedRequestCount += 1; continue; }
         await throwIfCancelled();
@@ -167,6 +195,7 @@ export function createOperatorArtistReconciliationRequestService({
           await acquireRequestIdentityLock({ client: queryable, requestIdentityKey: buildRequestIdentityKey({ artistName, desiredRelease }) });
           const duplicateRequest = await findSharedDuplicateRequest({ artistName,
             ...(desiredRelease.operatorTrackScope?.mode === 'tracks' ? { requestedForUserId: prepared.appUserId } : {}),
+            ...(isClearPick(desiredRelease.operatorTrackScope) ? { songPick: { userId: prepared.appUserId, scope: desiredRelease.operatorTrackScope ?? null } } : {}),
             musicbrainzReleaseId: desiredRelease.musicbrainzReleaseId ?? null,
             releaseTitle: desiredRelease.releaseTitle ?? desiredRelease.releaseGroupTitle ?? null, queryable });
           if (duplicateRequest) return null;
@@ -200,15 +229,15 @@ export function createOperatorArtistReconciliationRequestService({
         if (!mediaRequest) { duplicateSuppressedCount += 1; continue; }
         createdRequestIds.push(mediaRequest.id); createdRequests.push(mediaRequest);
       }
-      if (createdRequestIds.length > 0 && typeof reconcileDiscoveryRequests === 'function') await reconcileDiscoveryRequests();
+      if (needsDiscovery()) await reconcileDiscoveryRequests();
     } catch (error) {
-      if (createdRequestIds.length > 0 && typeof reconcileDiscoveryRequests === 'function') {
+      if (needsDiscovery()) {
         try { await reconcileDiscoveryRequests(); } catch { /* Preserve the original publication failure. */ }
       }
       throw error;
     }
     return { createdRequestCount: createdRequestIds.length, createdRequestIds, createdRequests,
-      discoveryReconciled: createdRequestIds.length > 0 && typeof reconcileDiscoveryRequests === 'function',
+      discoveryReconciled: needsDiscovery(),
       duplicateSuppressedCount, skippedRequestCount };
   }
 

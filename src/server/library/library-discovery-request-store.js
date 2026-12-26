@@ -262,7 +262,11 @@ export function createLibraryDiscoveryRequestStore({
               AND NOT EXISTS (SELECT 1 FROM import_candidates active
                 WHERE active.status IN ('selected','downloading','import_pending')
                   AND library_discovery_requests.metadata_release_id::text IN (active.normalized_payload #>> '{discoveryScope,metadataReleaseId}',
-                    active.normalized_payload #>> '{requestOwnership,metadataReleaseId}'))`}
+                    active.normalized_payload #>> '{requestOwnership,metadataReleaseId}')
+                  AND NOT EXISTS (SELECT 1 FROM jsonb_path_query(active.normalized_payload,
+                      '$.musicQueue.operatorTrackScopes[*] ? (@.scope.mode == "tracks")') AS picked
+                    JOIN library_wanted_releases current_pick ON current_pick.id::text = picked->>'wantedReleaseId'
+                    WHERE current_pick.evidence->'operatorTrackScope' IS DISTINCT FROM picked->'scope'))`}
             AND COALESCE(library_discovery_requests.next_search_after, $1::timestamptz) <= $1::timestamptz
           ORDER BY
             COALESCE(library_discovery_requests.evidence->>'strategy' = 'media_request_intake_ready', FALSE) DESC,

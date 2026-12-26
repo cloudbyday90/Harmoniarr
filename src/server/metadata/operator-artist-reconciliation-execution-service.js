@@ -31,6 +31,7 @@ import { createOperatorArtistReconciliationSnapshotService } from './operator-ar
 import { createOperatorReleaseGroupSelectionStore } from './operator-release-group-selection-store.js';
 import { createOperatorTrackOverrideStore } from './operator-track-override-store.js';
 import { createMetadataReadService } from './metadata-read-service.js';
+import { isReplacedSongPick } from './operator-track-scope-policy.js';
 
 function toCount(value) {
   return Number.isInteger(value) && value >= 0 ? value : 0;
@@ -193,13 +194,15 @@ export function createOperatorArtistReconciliationExecutionService({
     const activeRequestByReleaseId = new Map(
       activeRequests.filter(entry => {
         const releaseId = entry.existingMatch?.releaseId;
-        const trackScoped = effectiveReleaseGroups.some(group => group.operatorState?.resolvedMetadataReleaseId === releaseId
-          && group.operatorState?.operatorTrackScope?.mode === 'tracks');
-        return !trackScoped || entry.requestedForUser?.id === appUserId;
+        const pick = effectiveReleaseGroups.find(group => group.operatorState?.resolvedMetadataReleaseId === releaseId)?.operatorState?.operatorTrackScope;
+        if (entry.requestedForUser?.id !== appUserId) return pick?.mode !== 'tracks';
+        return !isReplacedSongPick(entry.evidence?.operatorArtistReconciliation?.operatorTrackScope, pick);
       }).map((entry) => [entry.existingMatch?.releaseId ?? null, entry]).filter(([key]) => key),
     );
-    const discoveryRequestByReleaseId = new Map(
-      discoveryRequests.map((entry) => [entry.metadataReleaseId, entry]),
+    // A search for one song does not cover the whole album.
+    const discoveryRequestByReleaseId = new Map(discoveryRequests
+      .filter(entry => entry.evidence?.operatorTrackScope?.mode !== 'tracks')
+      .map((entry) => [entry.metadataReleaseId, entry]),
     );
     const desiredStatePlan = buildDesiredStatePlan({
       activeRequestsByReleaseId: activeRequestByReleaseId,
@@ -216,6 +219,7 @@ export function createOperatorArtistReconciliationExecutionService({
       workerContext: capturedWorkerContext,
       publicationSource,
       desiredReleases: desiredStatePlan.desiredReleases,
+      releaseGroups: effectiveReleaseGroups,
       snapshotId: publicationSource.snapshot.id,
       snapshotRevision: publicationSource.snapshot.snapshotRevision,
       throwIfCancelled,

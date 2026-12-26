@@ -443,9 +443,16 @@ export function createLibraryMediaRequestStore({
     releaseTitle = null,
     excludeRequestedForUserId = null,
     requestedForUserId = null,
+    songPick = null,
     queryable = null,
   }) {
     const pool = queryable ?? getPoolFn();
+    // A person's request for one song only answers a pick of that same song. Album requests have no
+    // song, so the comparison can be unknown; IS NOT TRUE keeps them.
+    const songParams = songPick ? [songPick.userId, JSON.stringify(songPick.scope ?? null)] : [];
+    const songFilter = firstParameter => songPick ? `AND (media_requests.requested_for_user_id = $${firstParameter}::uuid
+              AND media_requests.evidence #>> '{operatorArtistReconciliation,operatorTrackScope,mode}' = 'tracks'
+              AND media_requests.evidence #> '{operatorArtistReconciliation,operatorTrackScope}' IS DISTINCT FROM $${firstParameter + 1}::jsonb) IS NOT TRUE` : '';
 
     if (musicbrainzReleaseId) {
       const result = await pool.query(
@@ -455,10 +462,11 @@ export function createLibraryMediaRequestStore({
             AND media_requests.request_state NOT IN ('cancelled', 'failed')
             AND ($2::uuid IS NULL OR media_requests.requested_for_user_id != $2)
             ${requestedForUserId != null ? 'AND media_requests.requested_for_user_id = $3::uuid' : ''}
+            ${songFilter(requestedForUserId != null ? 4 : 3)}
           ORDER BY media_requests.created_at ASC
           LIMIT 1
         `,
-        [musicbrainzReleaseId, excludeRequestedForUserId ?? null, ...(requestedForUserId != null ? [requestedForUserId] : [])],
+        [musicbrainzReleaseId, excludeRequestedForUserId ?? null, ...(requestedForUserId != null ? [requestedForUserId] : []), ...songParams],
       );
 
       if (result.rows.length > 0) {
@@ -476,10 +484,11 @@ export function createLibraryMediaRequestStore({
             AND media_requests.request_state NOT IN ('cancelled', 'failed')
             AND ($3::uuid IS NULL OR media_requests.requested_for_user_id != $3)
             ${requestedForUserId != null ? 'AND media_requests.requested_for_user_id = $4::uuid' : ''}
+            ${songFilter(requestedForUserId != null ? 5 : 4)}
           ORDER BY media_requests.created_at ASC
           LIMIT 1
         `,
-        [artistName, releaseTitle, excludeRequestedForUserId ?? null, ...(requestedForUserId != null ? [requestedForUserId] : [])],
+        [artistName, releaseTitle, excludeRequestedForUserId ?? null, ...(requestedForUserId != null ? [requestedForUserId] : []), ...songParams],
       );
 
       if (result.rows.length > 0) {
@@ -488,6 +497,20 @@ export function createLibraryMediaRequestStore({
     }
 
     return null;
+  }
+
+  /** Requests for one song, made by picking it on an artist or album page, that have not finished. */
+  async function listOpenSongRequests({ userId, metadataArtistId, queryable = null }) {
+    const result = await (queryable ?? getPoolFn()).query(`SELECT media_requests.id,media_requests.request_state,
+        metadata_releases.metadata_release_group_id,media_requests.evidence #> '{operatorArtistReconciliation,operatorTrackScope}' AS scope
+      FROM media_requests
+      JOIN metadata_releases ON metadata_releases.id = media_requests.matched_metadata_release_id
+      JOIN metadata_release_groups ON metadata_release_groups.id = metadata_releases.metadata_release_group_id
+      WHERE media_requests.requested_for_user_id = $1::uuid AND metadata_release_groups.metadata_artist_id = $2::uuid
+        AND media_requests.request_state IN ('needs_fetch','needs_review')
+        AND media_requests.evidence #>> '{operatorArtistReconciliation,operatorTrackScope,mode}' = 'tracks'
+      ORDER BY media_requests.id${queryable ? ' FOR UPDATE OF media_requests' : ''}`, [userId, metadataArtistId]);
+    return result.rows.map(row => ({ id: row.id, requestState: row.request_state, metadataReleaseGroupId: row.metadata_release_group_id, scope: row.scope }));
   }
 
   async function listActiveRequestsByMetadataReleaseIds({ metadataReleaseIds } = {}) {
@@ -816,6 +839,7 @@ export function createLibraryMediaRequestStore({
     insertMediaRequestEvent,
     listActiveRequestsByMetadataReleaseIds,
     listMediaRequestEvents,
+    listOpenSongRequests,
     listLatestAlbumRequests,
     listMediaRequests,
     lockFanOutChildren,

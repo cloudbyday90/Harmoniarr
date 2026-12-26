@@ -4,6 +4,7 @@
  * This program is free software: licensed under GPL-3.0-or-later.
  * See LICENSE for details.
  */
+import { isDeepStrictEqual } from 'node:util';
 import { isResolvedDesiredTrackOverrideForRelease } from './operator-track-consent-policy.js';
 
 export const OPERATOR_TRACK_SCOPE_BLOCKER = 'operator_track_scope_verification_required';
@@ -49,4 +50,14 @@ export function isSupportedOperatorTrackScope(scope) {
   return isReleaseWideOperatorTrackScope(scope) || (scope?.mode === 'tracks'
     && scope.tracks?.length === 1 && scope.tracks[0]?.mediumPosition === 1
     && isReleaseWideOperatorTrackScope({ ...scope, mode: 'release' }));
+}
+
+/** False while a pick needs review, or asks for songs that cannot be downloaded together yet. */
+export function isClearPick(pick) {
+  return pick == null || isSupportedOperatorTrackScope(pick);
+}
+
+/** Whether somebody's request for one song no longer matches what they picked on that album. */
+export function isReplacedSongPick(requestScope, pick) {
+  return requestScope?.mode === 'tracks' && isClearPick(pick) && !isDeepStrictEqual(requestScope, pick);
 }

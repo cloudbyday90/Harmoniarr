@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { getPool } from '../database.js';
 import { getSearchContinuationRecoveryMessage } from '../../shared/search-continuation-recovery.js';
 import {
@@ -126,7 +127,17 @@ function shouldPrioritizeRequestIntake({ priorEvidence, row, searchAttemptCount 
   return searchAttemptCount === 0 && !hasRecordedSearchOutcome && !hasRecordedFailure;
 }
 
-function mapDiscoveryRow(row, { automaticCooldownMs, now }) {
+/** Whether the kept search history is about a song that is no longer the one being searched for. */
+function isSearchForAnotherSong(row) {
+  const previous = row.prior_evidence?.operatorTrackScope;
+  return previous != null && (row.search_mode ?? 'automatic') === 'automatic'
+    && row.blocked_reason !== 'recovery_scope_changed' && row.prior_evidence.downloadRecoveryRediscovery?.owningRunId == null
+    && !isDeepStrictEqual(previous, row.source_track_scope ?? null);
+}
+
+function mapDiscoveryRow(sourceRow, { automaticCooldownMs, now }) {
+  const row = isSearchForAnotherSong(sourceRow) ? { ...sourceRow, blocked_reason: null, prior_evidence: null, last_search_at: null,
+    search_attempt_count: 0, research_attempt_count: 0 } : sourceRow;
   const searchMode = row.search_mode ?? 'automatic';
   const researchAttemptCount = toNonNegativeInteger(row.research_attempt_count);
   const searchAttemptCount = toNonNegativeInteger(row.search_attempt_count);
