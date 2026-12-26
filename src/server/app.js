@@ -58,6 +58,7 @@ import { createProviderClientResolverService } from './integrations/providers/pr
 import { createProviderCredentialsService } from './integrations/providers/provider-credentials-service.js';
 import { createRequestRateLimiterService } from './request-rate-limiter.js';
 import { createControlPlaneRedactionService } from './control-plane-redaction-service.js';
+import { createUnexpectedErrorLogger } from './unexpected-error-logger.js';
 import { createRestoreScopeRuntimeSnapshotStore } from './recovery/restore-scope-runtime-snapshot-store.js';
 import { createMaintenanceLockOperationPauseService } from './recovery/maintenance-lock-operation-pause-service.js';
 import { createMaintenanceLockService } from './recovery/maintenance-lock-service.js';
@@ -1124,7 +1125,7 @@ export function createApp({
     response.sendFile(resolve(resolvedClientDistDir, 'index.html'));
   });
 
-  app.use(createHttpErrorHandler());
+  app.use(createHttpErrorHandler({ onUnexpectedError: createUnexpectedErrorLogger() }));
 
   return {
     app,

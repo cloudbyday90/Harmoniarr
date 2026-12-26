@@ -54,6 +54,33 @@ start, do not set status/headers or append a JSON body; delegate a new bounded E
 with the selected public fields and no original cause to Express's existing
 connection-failure handling. Existing upstream error diagnostics are unchanged.
 
+## Server log
+
+Added 2026-12-26. The response above stays general, so the terminal middleware
+also reports the cause to the server's own log, one line on stderr for each
+failed request:
+
+```text
+[harmoniarr-error] POST /api/v1/recovery/backups 500 Error code=EPERM syscall=fsync message="EPERM: operation not permitted, fsync" at=backup-artifact-directory-sync-service.js:29
+```
+
+- Reported: any error without captured public intent that is answered with 500
+  or above, including recognized connection failures answered with 503, and
+  failures after the response has started.
+- Not reported: intended API errors, refused request bodies (400/413), and work
+  cancelled because the person closed the page.
+- Contents: method, address without its query, status, error name, code, system
+  call, database constraint/table/column names, cleaned message, up to five
+  places in the server code, and the same for up to two causes behind it.
+- Never written: request body, query, headers, or a database error's detail,
+  query and parameters. Text inside quotation marks is left out of messages
+  because Node and PostgreSQL quote what was sent there, whole URLs are left
+  out, and the control-plane redaction service removes known secrets, email
+  addresses and folders. A message can still contain an unquoted name, such as
+  that of a program that could not be started.
+- A thrown value that is not an Error is logged only as its type. Reading a
+  hostile error or failing to write the log never changes the response.
+
 ## Qualification
 
 Unit tests prove factory provenance, immutable capture, bounds, primitive and

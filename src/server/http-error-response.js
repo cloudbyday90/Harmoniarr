@@ -19,9 +19,19 @@ export function buildHttpErrorResponse(error) {
   return { status, body: { ok: false, error: { code, message } } };
 }
 
-export function createHttpErrorHandler() {
-  return function httpErrorHandler(error, _request, response, next) {
+/** Harmoniarr cancels a request's work when the person closes the page; that is not a failure. */
+function isAbandonedRequest(error, request, response) {
+  try { return (request.aborted === true || response.destroyed === true) && (error.name === 'AbortError' || error.type === 'request.aborted'); }
+  catch { return false; }
+}
+
+export function createHttpErrorHandler({ onUnexpectedError = null } = {}) {
+  return function httpErrorHandler(error, request, response, next) {
     const { status, body } = buildHttpErrorResponse(error);
+    if (onUnexpectedError && status >= 500 && !getPublicApiError(error) && !isAbandonedRequest(error, request, response)) {
+      try { onUnexpectedError({ error, request, status }); }
+      catch { /* Failing to log must not change the answer. */ }
+    }
     if (response.headersSent) {
       // Express owns connection failure after a response starts. Do not forward private fields.
       return next(Object.assign(new Error(body.error.message), { status, code: body.error.code }));

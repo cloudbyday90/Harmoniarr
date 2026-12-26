@@ -989,6 +989,16 @@ If you want a disposable localhost-only walkthrough with a ready-made admin logi
 
 The Docker build context is trimmed with `.dockerignore` so docs, git metadata, logs, and local dependency trees do not get sent into routine image builds.
 
+## When Something Goes Wrong
+
+If Harmoniarr answers with "Unexpected server error" or "Database is temporarily unavailable", the cause is in the container's log, not on the page:
+
+```sh
+docker compose logs --timestamps harmoniarr
+```
+
+Look for lines starting with `[harmoniarr-error]`. Each one names the request, the error and where in the server it happened. Harmoniarr leaves out request contents and hides passwords and folders it recognizes, but read a line before posting it publicly: it can still contain names, such as a username in the address.
+
 ## License
 
 Harmoniarr is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and [COPYRIGHT.md](COPYRIGHT.md).

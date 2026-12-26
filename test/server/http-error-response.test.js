@@ -81,3 +81,39 @@ test('already-started responses delegate only a bounded Error without a second w
   assert.equal(delegated.message, 'Unexpected server error'); assert.equal(delegated.status, 500); assert.equal(delegated.code, 'internal_error');
   assert.equal(delegated.cause, undefined); assert.equal(delegated.headers, undefined); assert.ok(!delegated.stack.includes('PRIVATE'));
 });
+
+const sent = { headersSent: false, setHeader() {}, status(status) { this.sentStatus = status; return this; }, json(body) { this.sentBody = body; return 'sent'; } };
+function reported(error, { reporter = null, aborted = false, ...overrides } = {}) {
+  const calls = [], response = { ...sent, ...overrides }, request = { method: 'GET', aborted };
+  const handler = createHttpErrorHandler({ onUnexpectedError: reporter ?? (details => { calls.push(details); }) });
+  handler(error, request, response, () => {});
+  for (const call of calls) { assert.equal(call.error, error); assert.equal(call.request, request); }
+  return { response, statuses: calls.map(call => call.status) };
+}
+
+test('an unexpected failure is reported once with the status that was sent, even when only the connection is blamed', () => {
+  assert.deepEqual(reported(new Error('PRIVATE')).statuses, [500]);
+  assert.deepEqual(reported(Object.assign(new Error('PRIVATE'), { code: 'ECONNREFUSED' })).statuses, [503]);
+  assert.deepEqual(reported(new Error('PRIVATE'), { headersSent: true }).statuses, [500]);
+  for (const value of [null, undefined, 'PRIVATE', new Proxy({}, { get() { throw new Error('PRIVATE'); } })]) assert.deepEqual(reported(value).statuses, [500]);
+});
+
+test('intended answers and requests the server refused are not reported', () => {
+  for (const status of [400, 404, 409, 500, 503]) assert.deepEqual(reported(createApiError(status, 'test_failure', 'Explained')).statuses, []);
+  for (const type of ['entity.parse.failed', 'entity.too.large']) assert.deepEqual(reported(Object.assign(new Error('PRIVATE'), { type })).statuses, []);
+});
+
+test('work cancelled because the person left is not reported, but a real failure after they left is', () => {
+  const cancelled = new DOMException('This operation was aborted', 'AbortError');
+  const halfSent = Object.assign(new Error('request aborted'), { type: 'request.aborted', code: 'ECONNABORTED' });
+  for (const error of [cancelled, halfSent]) {
+    assert.deepEqual(reported(error, { destroyed: true }).statuses, []); assert.deepEqual(reported(error, { aborted: true }).statuses, []);
+    assert.deepEqual(reported(error, { destroyed: false }).statuses, [500]);
+  }
+  assert.deepEqual(reported(new Error('PRIVATE'), { aborted: true, destroyed: true }).statuses, [500]);
+});
+
+test('a reporter that fails cannot change the answer', () => {
+  const { response } = reported(new Error('PRIVATE'), { reporter() { throw new Error('PRIVATE reporter'); } });
+  assert.equal(response.sentStatus, 500); assert.deepEqual(response.sentBody, generic.body);
+});
