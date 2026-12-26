@@ -73,6 +73,19 @@ could finish such a download. No screen allowed that.
   the search was still running did the same, and asking before a planned second search
   cancelled that search. Now a latecomer is left out of the running attempt and gets the
   music when it arrives. If it does not arrive, the next search is for everyone.
+- **Leaving a running download stopped it from being added.** When several people were
+  waiting for the same download and one of them stopped wanting it, the finished files
+  were not added automatically. Leaving while the search was still running did the same,
+  and leaving before a planned second search cancelled that search. Now the download
+  carries on while somebody still wants it, and the person who left is dropped when it is
+  over. A cancelled request stays cancelled. If nobody wants it any more, it is not
+  added, as before.
+- **An album still did not download if somebody had picked a song from it.** The first
+  version of the album fix above made the right search, but a later check refused every
+  result, so nothing was downloaded. The same check refused a finished song if somebody
+  else had picked another song from that album. It now looks only at the people the
+  download is for. The tests had missed it because they did not include that check, and
+  the real-app check had only looked at the search. Both now follow it to the end.
 
 After the first two song fixes, every test was run again: 6,539 server, 4,593 client and 758
 script tests pass, and 740 database and 251 browser tests passed first time. Another
@@ -80,6 +93,18 @@ script tests pass, and 740 database and 251 browser tests passed first time. Ano
 dropped or timed-out database connections. Only the three Windows failures listed under
 Checks remain. In the real-app check, two more people asked for a song from an album
 that had already arrived. Nothing more was searched for or downloaded.
+
+After the leaving fix, every test was run again on a busy computer: 6,543 server, 4,593
+client and 758 script tests pass. Of 286 database and browser files, 280 passed the first
+time or when run again alone. The other six were:
+
+- the three Windows failures listed under Checks;
+- two files that still expected the old behaviour: one expected a shared download to be
+  refused when only one person dropped their song, the other expected one database query
+  fewer. Both were updated and pass;
+- `music-queue-automatic-library-add`, which failed again alone with timed-out database
+  connections, and then on its 90-second limit. It passes when it keeps its database
+  connections open and has more time. The cause is in the test setup, not in this fix.
 
 ## Different from the plan
 
@@ -132,9 +157,8 @@ old backup, upgrading a real installation, and
   person who picked the song sees "Queued" until it arrives.
 - **Latecomers get what is already on its way.** Someone who joins while an album is
   downloading gets that copy, even if they prefer a higher quality.
-- **Leaving a download that is already running.** If several people are waiting for the
-  same download and one of them stops wanting it, it is not added automatically when it
-  finishes.
+- **An album that has started downloading is finished.** Someone who switches from the
+  album to one song from it, while the album downloads, still gets the whole album.
 - **One song per person on each album.** The screens allow more, but picking two songs
   from the same album blocks the search for both, unless someone else wants the whole
   album. Across everyone, at most two different songs from one album can be searched
