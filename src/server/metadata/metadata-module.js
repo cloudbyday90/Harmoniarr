@@ -214,7 +214,8 @@ export function createMetadataModule({
     });
   const resolvedOperatorArtistReconciliationExecutionService = operatorArtistReconciliationExecutionService
     ?? createOperatorArtistReconciliationExecutionService({
-      getMetadataArtist: resolvedMetadataReadService.getArtist,
+      // Chosen songs need the album's song list, and publication compares against this same reading.
+      getMetadataArtist: resolvedMetadataReadService.getArtistWantedProjection,
       getOperatorArtistMonitoring: resolvedOperatorArtistMonitoringService.getOperatorArtistMonitoring,
       getOperatorArtistReconciliationSnapshotById: resolvedOperatorArtistReconciliationSnapshotService.getOperatorArtistReconciliationSnapshotById,
       listOperatorReleaseGroupSelections: resolvedOperatorReleaseGroupSelectionStore.listOperatorReleaseGroupSelections,
