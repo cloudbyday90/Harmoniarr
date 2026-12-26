@@ -81,6 +81,20 @@ failed request:
 - A thrown value that is not an Error is logged only as its type. Reading a
   hostile error or failing to write the log never changes the response.
 
+## IDs that cannot exist
+
+Added 2026-12-26. PostgreSQL refuses to look for text that is not a UUID, so a
+broken or mistyped link used to end in the general 500. Before a route runs,
+`request-identifiers.js` now replaces such an ID in its address with the
+standard empty UUID, which nothing has. The route then gives its own answer for
+something that does not exist, with the code its page expects, and its sign-in
+check and limits still apply. IDs that belong to slskd are left alone.
+
+The same helper covers the music queue's artist filter, and an artwork lookup
+refuses such an owner with 400. An address that cannot be decoded, such as one
+with a stray `%`, is answered with 400 `invalid_address`. A database test asks
+every address in the route inventory, so a new route is covered automatically.
+
 ## Qualification
 
 Unit tests prove factory provenance, immutable capture, bounds, primitive and

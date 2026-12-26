@@ -87,17 +87,17 @@ test('music queue releases route forwards an optional artist scope through the s
   const app = createAcquisitionRouteTestApp({ listMusicQueueReleases });
 
   await withServer(app, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/v1/acquisition/releases?metadataArtistId=artist-1&limit=25`);
+    const response = await fetch(`${baseUrl}/api/v1/acquisition/releases?metadataArtistId=11111111-1111-4111-8111-111111111111&limit=25`);
     const payload = await response.json();
 
     assert.equal(response.status, 200);
     assert.deepEqual(listMusicQueueReleases.mock.calls[0].arguments, [{
       appUserId: 'user-1',
       limit: 25,
-      metadataArtistId: 'artist-1',
+      metadataArtistId: '11111111-1111-4111-8111-111111111111',
       offset: 0,
     }]);
-    assert.equal(payload.releases[0].metadataArtistId, 'artist-1');
+    assert.equal(payload.releases[0].metadataArtistId, '11111111-1111-4111-8111-111111111111');
   });
 });
 

@@ -44,6 +44,10 @@ test('actual app middleware bounds unexpected failures and preserves public vali
       fail = () => { throw createApiError(409, 'conflict', 'Resource already exists'); }; await request(409, 'conflict', 'Resource already exists');
       fail = () => { throw Object.assign(new Error('PRIVATE connection'), { code: 'ECONNREFUSED' }); }; await request(503, 'database_unavailable', 'Database is temporarily unavailable');
       fail = () => { throw createApiError(503, 'auth_lookup_unavailable', 'Authentication lookup is temporarily unavailable'); }; await request(503, 'auth_lookup_unavailable', 'Authentication lookup is temporarily unavailable');
+      for (const address of ['/api/v1/metadata/artists/%zz', '/api/v1/users/%/detail']) {
+        const response = await fetch(baseUrl + address);
+        assert.equal(response.status, 400); assert.deepEqual(await response.json(), { ok: false, error: { code: 'invalid_address', message: 'This address is not valid' } });
+      }
       await request(400, 'invalid_json', 'Request body must contain valid JSON', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"PRIVATE":' });
       await request(413, 'payload_too_large', 'Request body exceeds the supported size limit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ value: 'PRIVATE'.repeat(160_000) }) });
     });

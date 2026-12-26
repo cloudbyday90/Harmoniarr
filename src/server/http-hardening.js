@@ -211,5 +211,10 @@ export function normalizeApiParsingError(error) {
     return createHttpError(413, 'payload_too_large', 'Request body exceeds the supported size limit');
   }
 
+  // Express marks an address it cannot decode, such as one with a stray %, this way.
+  if (error instanceof URIError && error.status === 400) {
+    return createHttpError(400, 'invalid_address', 'This address is not valid');
+  }
+
   return error;
 }

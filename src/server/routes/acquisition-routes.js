@@ -18,6 +18,7 @@
 
 import { createRequestAuthDependencies } from '../auth-module.js';
 import { asyncRoute, sanitizePageLimit, sanitizePageOffset } from '../http.js';
+import { lookupId } from '../request-identifiers.js';
 import { skipRateLimitMiddleware } from '../request-rate-limiter.js';
 
 const defaultRequestAuthDependencies = createRequestAuthDependencies();
@@ -45,7 +46,7 @@ export function registerAcquisitionRoutes(app, {
       appUserId: session.user?.id ?? session.appUserId,
       limit: sanitizePageLimit(request.query.limit, { default: 100, max: 500 }),
       metadataArtistId: typeof request.query.metadataArtistId === 'string'
-        ? request.query.metadataArtistId.trim() || null
+        ? lookupId(request.query.metadataArtistId.trim())
         : null,
       offset: sanitizePageOffset(request.query.offset),
     });

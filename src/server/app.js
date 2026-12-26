@@ -57,6 +57,7 @@ import { createPlexLinkedAccountReconciliationService } from './integrations/ple
 import { createProviderClientResolverService } from './integrations/providers/provider-client-resolver-service.js';
 import { createProviderCredentialsService } from './integrations/providers/provider-credentials-service.js';
 import { createRequestRateLimiterService } from './request-rate-limiter.js';
+import { replaceImpossibleIds } from './request-identifiers.js';
 import { createControlPlaneRedactionService } from './control-plane-redaction-service.js';
 import { createUnexpectedErrorLogger } from './unexpected-error-logger.js';
 import { createRestoreScopeRuntimeSnapshotStore } from './recovery/restore-scope-runtime-snapshot-store.js';
@@ -739,6 +740,7 @@ export function createApp({
   app.use('/api', createApiJsonBodyParser());
   app.use('/api', createApiRequestContractMiddleware());
   app.use(express.static(resolvedClientDistDir, { index: false }));
+  replaceImpossibleIds(app);
 
   mountAuthRoutes(app, {
     ...authModule.routeDependencies,

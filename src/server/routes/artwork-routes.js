@@ -16,8 +16,10 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { createApiError } from '../api-error.js';
 import { createRequestAuthDependencies } from '../auth-module.js';
 import { asyncRoute, sanitizePageLimit } from '../http.js';
+import { isId } from '../request-identifiers.js';
 import { skipRateLimitMiddleware } from '../request-rate-limiter.js';
 import { createReadStream } from 'node:fs';
 
@@ -116,6 +118,8 @@ export function registerArtworkRoutes(app, {
       });
       return;
     }
+    // Artwork services are asked about an unknown owner, so do not ask them about one that cannot exist.
+    if (!isId(owner_id)) throw createApiError(400, 'validation_error', 'owner_id is not a valid ID');
 
     const result = await resolveArtwork({
       artworkRole: artwork_role ?? 'cover_front',

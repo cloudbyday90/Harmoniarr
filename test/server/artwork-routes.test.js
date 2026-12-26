@@ -101,7 +101,7 @@ test('actual artwork service capacity refusal reaches single and batch HTTP call
   });
   const app = createArtworkRouteTestApp({ resolveArtwork: service.resolveArtwork, resolveArtworkBatch: service.resolveArtworkBatch });
   await withServer(app, async baseUrl => {
-    const path = '/api/v1/artwork/resolve?owner_type=musicbrainz_artist&owner_id=held&artwork_role=artist_thumbnail';
+    const path = '/api/v1/artwork/resolve?owner_type=musicbrainz_artist&owner_id=11111111-1111-4111-8111-111111111111&artwork_role=artist_thumbnail';
     const active = fetch(`${baseUrl}${path}`);
     try {
       await Promise.race([entered.promise, active.then(() => assert.fail('returned before hold'))]);
@@ -425,7 +425,7 @@ test('artwork resolve route requires authenticated session', async (t) => {
   const app = createArtworkRouteTestApp({ requireSession, resolveArtwork });
 
   await withServer(app, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/v1/artwork/resolve?owner_type=musicbrainz_release_group&owner_id=mbid-1`);
+    const response = await fetch(`${baseUrl}/api/v1/artwork/resolve?owner_type=musicbrainz_release_group&owner_id=11111111-1111-4111-8111-111111111111`);
     const payload = await response.json();
 
     assert.equal(response.status, 200);
@@ -612,7 +612,7 @@ test('artwork resolve route passes refresh parameter', async (t) => {
   const app = createArtworkRouteTestApp({ resolveArtwork });
 
   await withServer(app, async (baseUrl) => {
-    const response = await fetch(`${baseUrl}/api/v1/artwork/resolve?owner_type=musicbrainz_release&owner_id=mbid-1&refresh=true`);
+    const response = await fetch(`${baseUrl}/api/v1/artwork/resolve?owner_type=musicbrainz_release&owner_id=11111111-1111-4111-8111-111111111111&refresh=true`);
     const payload = await response.json();
 
     assert.equal(response.status, 200);
