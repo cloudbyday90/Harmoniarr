@@ -87,6 +87,14 @@ test('the read-only probe uses immutable container/context and bounded hidden ar
   assert.throws(() => createPostgresStartupLogProbe({ containerId: 'unowned', context }), TypeError);
 });
 
+test('a caller that needs the log can give a slow Docker more than the usual two seconds', async () => {
+  let allowed;
+  const probe = createPostgresStartupLogProbe({ containerId: 'a'.repeat(64), context, timeoutMs: 10_000,
+    executeFileFn: async (_file, _args, options) => { allowed = options.timeout; return { stdout: '' }; } });
+  await probe();
+  assert.equal(allowed, 10_000);
+});
+
 test('only the reviewed image family qualifies for default fresh startup configuration', () => {
   for (const image of ['postgres:18-alpine', 'postgres:18.3-alpine', `postgres:18-alpine@sha256:${'a'.repeat(64)}`]) assert.equal(supportsPostgresStartupImage(image), true);
   for (const image of ['postgres:17-alpine', 'postgres:18', 'custom:18-alpine', undefined]) assert.equal(supportsPostgresStartupImage(image), false);

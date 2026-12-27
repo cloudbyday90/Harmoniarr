@@ -13,6 +13,7 @@ import { hasPoolAdmissionConnect } from '../../src/server/database-pool-admissio
 import { createPostgresIntegrationRuntime } from '../../testing/postgres-integration-runtime.js';
 import { createIntegrationAppRuntime, withIntegrationApp } from '../../testing/integration/app-runtime.js';
 import { createPostgresFailureEvidence } from '../../testing/integration/postgres-failure-evidence.js';
+import { createPostgresStartupLogProbe } from '../../testing/integration/postgres-startup-log-probe.js';
 import { observeFixturePoolCheckouts } from '../../testing/integration/fixture-pool-checkout.js';
 import { withFixtureLifecycle } from '../../testing/integration/fixture-lifecycle.js';
 import { resolveIntegrationTestRuntimeConfig } from '../../testing/integration/runtime-config.js';
@@ -41,9 +42,12 @@ suite('Owned PostgreSQL server startup capture', () => {
   before(async () => {
     reset(); runtime = await createPostgresIntegrationRuntime({ config, env: {}, server: 'own', checkoutRecord: recordCheckout,
       failureEvidenceFactory: input => {
-        options = input; evidence = createPostgresFailureEvidence({ ...input, onRecord: value => {
-          if (inspectedPool) assert.equal(inspectedPool.ending, false); serverRecords.push(value);
-        } }); return evidence;
+        options = input; evidence = createPostgresFailureEvidence({ ...input,
+          // These tests are about what the log says, so a moment when Docker is slow must not fail them.
+          startupLogProbeFactory: probe => createPostgresStartupLogProbe({ ...probe, timeoutMs: 10_000 }),
+          onRecord: value => {
+            if (inspectedPool) assert.equal(inspectedPool.ending, false); serverRecords.push(value);
+          } }); return evidence;
       } });
   }, { timeout: config.suiteSetupTimeoutMs });
   after(async () => { await Promise.allSettled([...active]); await runtime?.cleanup(); }, { timeout: config.suiteTeardownTimeoutMs });
