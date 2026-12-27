@@ -158,7 +158,8 @@ suite('Captured scan source and acquisition own native tag snapshot persistence'
       let writes = 0; let initial;
       const owner = c.createTagOwner(async (input) => {
         writes += 1;
-        initial = await snapshot(c);
+        // The other connection can be waiting for this transaction, so a third one would never come.
+        initial = await snapshot({ pool: input.queryable });
         const result = await c.rawTags.writeLibraryFileTagSnapshot({ ...input, beforeWrite: async (stage) => {
           await input.beforeWrite(stage);
           if (failure === 'cas' && stage.stage === 'file_update') await input.queryable.query('UPDATE library_files SET size_bytes=size_bytes+1 WHERE id=$1', [c.file.id]);

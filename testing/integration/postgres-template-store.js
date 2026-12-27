@@ -34,7 +34,9 @@ export function createPostgresTemplateStore({ adminClient } = {}) {
       pg_encoding_to_char(d.encoding) AS encoding, d.datcollate AS collation, d.datctype AS ctype,
       to_jsonb(d)->>'datlocprovider' AS locale_provider,
       to_jsonb(d)->>'datlocale' AS locale, to_jsonb(d)->>'daticurules' AS icu_rules,
-      (SELECT COUNT(*)::integer FROM pg_stat_activity WHERE datid=d.oid) AS active_count
+      -- PostgreSQL ends its own automatic cleanup of a template before it copies it, so that is no reason to refuse.
+      (SELECT COUNT(*)::integer FROM pg_stat_activity
+        WHERE datid=d.oid AND backend_type IS DISTINCT FROM 'autovacuum worker') AS active_count
       FROM pg_database d WHERE datname=$1`, [databaseName]);
     if (result.rows.length === 0) return null;
     if (result.rows.length !== 1) throw templateRefusal();

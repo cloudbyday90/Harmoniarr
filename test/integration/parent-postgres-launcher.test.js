@@ -199,7 +199,7 @@ suite('Parent-owned PostgreSQL subprocess recovery', () => {
     const canary = await ownCanaryDatabase(t); const output = { stdout: '', stderr: '' }; let capturedScope;
     const streams = Object.fromEntries(Object.keys(output).map(key => [key,
       new Writable({ write(chunk, _encoding, callback) { output[key] += chunk.toString(); callback(); } })]));
-    parentFailureRecords.length = 0; let reaped = false;
+    parentFailureRecords.length = 0; let reaped = false; let cleanupFailure;
     await assert.rejects(runSharedPostgresTests({ resolveFiles: async () => [fixtureFile],
       env: { ...process.env, HARMONIARR_PARENT_PG_FIXTURE_MODE: 'exit' }, ...streams,
       createServer: async () => ({ ...owner, close: async () => {} }),
@@ -207,14 +207,18 @@ suite('Parent-owned PostgreSQL subprocess recovery', () => {
         const registry = createParentPostgresRegistry(options);
         return { ...registry, beginScope() { capturedScope = registry.beginScope(); return capturedScope; },
           async finishScope(...args) {
-            // Capture must finish while the acknowledged child database remains.
-            assert.equal(parentFailureRecords.length, 1);
-            const result = await registry.finishScope(...args);
-            assert.equal(result.reaped, 1); reaped = true; return result;
+            try {
+              // Capture must finish while the acknowledged child database remains.
+              assert.equal(parentFailureRecords.length, 1);
+              const result = await registry.finishScope(...args);
+              assert.equal(result.reaped, 1); reaped = true; return result;
+            } catch (error) { cleanupFailure = error; throw error; }
           } };
       },
     }), { code: 'fixture_parent_test_failed' });
-    assert.equal(reaped, true); assert.equal(parentFailureRecords.length, 1);
+    // The launcher reports the failed file first, so a failed cleanup would otherwise stay hidden.
+    assert.equal(reaped, true, `Cleanup failed: ${cleanupFailure?.code} ${cleanupFailure?.message}\n${output.stdout}`);
+    assert.equal(parentFailureRecords.length, 1);
     const record = parentFailureRecords[0];
     assert.equal(record.phase, 'test_file'); assert.equal(record.source, 'testcontainer_postgres');
     assert.equal(record.host.outcome, 'passed'); assert.equal(record.host.closed, true);
