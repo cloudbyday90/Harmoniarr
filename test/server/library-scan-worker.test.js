@@ -602,3 +602,50 @@ test('a scan also matches unchanged files whose import is not reflected yet', as
   assert.deepEqual(matched.files.map((file) => file.id), ['changed', 'imported']);
   assert.equal(matched.importedTracks, importedTracks);
 });
+
+async function scanThatLooksForMissingCovers({ captureMissingAlbumCovers, isCancellationRequested }) {
+  const ended = [];
+  const worker = createLibraryScanWorker({
+    acquireLease: async ({ runId }) => leaseForTest(runId),
+    captureMissingAlbumCovers,
+    executeScan: async () => ({ filesSeen: 0, libraryRoot: '/library' }),
+    isCancellationRequested,
+    markRunCancelled: async () => { ended.push('cancelled'); return true; },
+    markRunCompleted: async () => { ended.push('completed'); return true; },
+    markRunFailed: async ({ errorMessage }) => { assert.fail(errorMessage); },
+    markRunStarted: async () => true,
+    recordLibraryScanCatalogue: async () => ({ files: [], libraryRootId: 'root-1', observedFileCount: 0 }),
+    releaseLease: async () => {},
+  });
+  const { completion } = await worker.startWorkerRun({ libraryRoot: '/library', runId: 'run-covers' });
+  await completion;
+  return ended;
+}
+
+test('a scan completes when looking for missing album covers fails', async () => {
+  let askedFor;
+  const ended = await scanThatLooksForMissingCovers({
+    captureMissingAlbumCovers: async ({ libraryRootId }) => { askedFor = libraryRootId; throw new Error('database is busy'); },
+  });
+
+  assert.equal(askedFor, 'root-1');
+  assert.deepEqual(ended, ['completed']);
+});
+
+test('a stop request ends the search for missing album covers and the scan', async () => {
+  let stopRequested = false;
+  let songsRead = 0;
+  const ended = await scanThatLooksForMissingCovers({
+    captureMissingAlbumCovers: async ({ beforeSong }) => {
+      for (let song = 0; song < 3; song += 1) {
+        await beforeSong();
+        songsRead += 1;
+        stopRequested = true;
+      }
+    },
+    isCancellationRequested: async () => stopRequested,
+  });
+
+  assert.equal(songsRead, 1);
+  assert.deepEqual(ended, ['cancelled']);
+});

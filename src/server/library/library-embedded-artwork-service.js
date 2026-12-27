@@ -16,7 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
-import { selectCover } from 'music-metadata';
+import { parseFile, selectCover } from 'music-metadata';
 import { createApiError } from '../auth.js';
 import { loadSettings } from '../settings.js';
 
@@ -35,6 +35,8 @@ function normalizeSourceReference(picture) {
 export function createLibraryEmbeddedArtworkService({
   artworkAssignmentService = null,
   artworkIngestionService = null,
+  extractMetadata = parseFile,
+  listSongsOfAlbumsWithoutCover = async () => [],
   loadSettingsFn = loadSettings,
   selectEmbeddedCover = selectCover,
 } = {}) {
@@ -72,7 +74,8 @@ export function createLibraryEmbeddedArtworkService({
     }
 
     const ingestion = await artworkIngestionService.ingestArtworkBuffer({
-      buffer: picture.data,
+      // The tag reader returns plain bytes, and the picture store only accepts a Buffer.
+      buffer: Buffer.from(picture.data),
       sourceProvider: 'embedded',
       storageClass: 'extracted_embedded',
     });
@@ -104,7 +107,25 @@ export function createLibraryEmbeddedArtworkService({
     };
   }
 
+  /**
+   * A scan only reads new and changed files, so an album whose files were read while no cover was saved would never get
+   * one. This reads one song of each such album again.
+   */
+  async function captureMissingAlbumCovers({ beforeSong = async () => {}, libraryRootId }) {
+    if (!(await loadSettingsFn()).artwork.captureEmbedded) return;
+
+    for (const { canonicalPath, id } of await listSongsOfAlbumsWithoutCover({ libraryRootId })) {
+      await beforeSong();
+      try {
+        await captureEmbeddedArtwork({ libraryFileId: id, metadata: await extractMetadata(canonicalPath) });
+      } catch {
+        // One unreadable file or refused picture must not keep the other albums without a cover.
+      }
+    }
+  }
+
   return {
     captureEmbeddedArtwork,
+    captureMissingAlbumCovers,
   };
 }

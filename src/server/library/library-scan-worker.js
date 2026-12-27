@@ -108,6 +108,7 @@ export function createLibraryScanWorker({
   acquireLease,
   captureLibrarySidecarArtwork = null,
   captureLibraryScanReceiptSnapshot = null,
+  captureMissingAlbumCovers = null,
   createOperationRunLeaseHeartbeatFn = createOperationRunLeaseHeartbeat,
   executeScan = executeLibraryScan,
   extractLibraryFileTags = null,
@@ -285,6 +286,20 @@ export function createLibraryScanWorker({
           phaseTiming.startPhase('discovery_reconciliation');
           await reconcileDiscoveryRequests();
           phaseTiming.finishPhase('discovery_reconciliation');
+        }
+
+        if (captureMissingAlbumCovers) {
+          phaseTiming.startPhase('missing_album_covers');
+          try {
+            await captureMissingAlbumCovers({
+              beforeSong: () => throwIfOperationRunCancellationRequested({ isCancellationRequested, runId }),
+              libraryRootId: catalogResult.libraryRootId,
+            });
+          } catch (coverError) {
+            if (isOperationRunCancellationError(coverError) || isOperationRunPauseError(coverError)) throw coverError;
+            // Covers are best-effort and must not fail the scan.
+          }
+          phaseTiming.finishPhase('missing_album_covers');
         }
 
         if (await markRunCompleted({

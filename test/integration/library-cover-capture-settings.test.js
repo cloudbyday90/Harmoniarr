@@ -12,36 +12,10 @@ import { createArtworkModule } from '../../src/server/artwork/artwork-module.js'
 import { createOperationQueueStore } from '../../src/server/operation-queue-store.js';
 import { withIntegrationApp } from '../../testing/integration/app-runtime.js';
 import { bootstrapAdminSession } from '../../testing/integration/auth-helpers.js';
+import { flacWithCover } from '../../testing/integration/flac-cover-fixture.js';
 import { resolveIntegrationTestRuntimeConfig } from '../../testing/integration/runtime-config.js';
 
 const config = resolveIntegrationTestRuntimeConfig();
-
-function uint32(value) {
-  const bytes = Buffer.alloc(4);
-  bytes.writeUInt32BE(value);
-  return bytes;
-}
-
-function flacBlock({ body, last = false, type }) {
-  const header = uint32(body.length);
-  header[0] = type + (last ? 0x80 : 0);
-  return Buffer.concat([header, body]);
-}
-
-/** The headers of a FLAC file: one second of 16-bit stereo at 44.1 kHz, with a front cover inside. */
-function flacWithCover(cover) {
-  const streamInfo = Buffer.concat([
-    Buffer.from([0x10, 0x00, 0x10, 0x00, 0, 0, 0, 0, 0, 0, 0x0a, 0xc4, 0x42, 0xf0]), uint32(44_100), Buffer.alloc(16),
-  ]);
-  const mimeType = Buffer.from('image/png');
-  const picture = Buffer.concat([
-    uint32(3), uint32(mimeType.length), mimeType, uint32(0), uint32(1), uint32(1), uint32(24), uint32(0),
-    uint32(cover.length), cover,
-  ]);
-  return Buffer.concat([
-    Buffer.from('fLaC'), flacBlock({ body: streamInfo, type: 0 }), flacBlock({ body: picture, last: true, type: 6 }),
-  ]);
-}
 
 test('a library scan saves covers from audio files and music folders only while each setting is on', {
   timeout: config.scenarioTimeoutMs,

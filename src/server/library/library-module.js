@@ -16,6 +16,7 @@
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
 
+import { createArtworkSavedCoverStore } from '../artwork/artwork-saved-cover-store.js';
 import { createLibraryScanSummaryService } from '../library-scan-summary-service.js';
 import { createSettingsService } from '../settings-service.js';
 import { loadSettings } from '../settings.js';
@@ -462,6 +463,7 @@ export function createLibraryModule({
   libraryEmbeddedArtworkService = createLibraryEmbeddedArtworkService({
     artworkAssignmentService,
     artworkIngestionService,
+    listSongsOfAlbumsWithoutCover: createArtworkSavedCoverStore().listSongsOfAlbumsWithoutCover,
   }),
   librarySidecarArtworkService = createLibrarySidecarArtworkService({
     artworkAssignmentService,
@@ -490,6 +492,7 @@ export function createLibraryModule({
     captureLibraryScanReceiptSnapshot: libraryScanCatalogueService.captureLibraryScanReceiptSnapshot,
     acquireLease: libraryScanRunStore.acquireLease,
     captureLibrarySidecarArtwork: librarySidecarArtworkService.captureSidecarArtwork,
+    captureMissingAlbumCovers: libraryEmbeddedArtworkService.captureMissingAlbumCovers,
     extractLibraryFileTags: libraryTagExtractionService.extractLibraryFileTags,
     isCancellationRequested: maintenanceLockOperationPauseService
       ? createOperationRunInterruptionGate({
