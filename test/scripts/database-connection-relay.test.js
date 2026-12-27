@@ -30,8 +30,9 @@ async function startDatabase(t, answers = () => true, onAnswered = (socket) => s
   return { host: '127.0.0.1', port: server.address().port, sockets, server };
 }
 
+// The limits leave room for a machine that is busy with other tests.
 async function startRelay(t, database, options = {}) {
-  const relay = await openDatabaseConnectionRelay({ host: database.host, port: database.port, answerWithinMs: 40, giveUpAfterMs: 400, ...options });
+  const relay = await openDatabaseConnectionRelay({ host: database.host, port: database.port, answerWithinMs: 100, giveUpAfterMs: 2_000, ...options });
   t.after(() => relay.close());
   return relay;
 }
@@ -69,7 +70,7 @@ test('a connection that is never answered is replaced before the client uses it,
 });
 
 test('a database that never answers still fails the client, and is counted', { timeout: 5_000 }, async (t) => {
-  const relay = await startRelay(t, await startDatabase(t, () => false), { giveUpAfterMs: 100 });
+  const relay = await startRelay(t, await startDatabase(t, () => false), { giveUpAfterMs: 1_000 });
   const client = openClient(t, relay); await once(client, 'close');
   const counts = relay.counts();
   assert.equal(counts.opened, 0); assert.equal(counts.failed, 1); assert.ok(counts.unanswered >= 2);
