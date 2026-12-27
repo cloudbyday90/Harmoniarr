@@ -23,34 +23,6 @@ export function createEmptyDownloadMapping() {
   };
 }
 
-function parseCommaSeparatedStrings(value, fieldName) {
-  if (typeof value !== 'string') {
-    throw new Error(`${fieldName} must be a comma-separated string`);
-  }
-
-  const normalized = value
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-
-  if (normalized.length === 0) {
-    throw new Error(`${fieldName} must contain at least one value`);
-  }
-
-  return normalized;
-}
-
-function parseCommaSeparatedIntegers(value, fieldName) {
-  return parseCommaSeparatedStrings(value, fieldName).map((entry) => {
-    const parsed = Number.parseInt(entry, 10);
-    if (!Number.isInteger(parsed)) {
-      throw new Error(`${fieldName} entries must be integers`);
-    }
-
-    return parsed;
-  });
-}
-
 export function normalizeDownloadMappings(value) {
   return Array.isArray(value)
     ? value.map((entry) => ({
@@ -67,17 +39,9 @@ export function buildSettingsUpdatePayload(form) {
       captureEmbedded: form.artwork.captureEmbedded,
       captureFolderArtwork: form.artwork.captureFolderArtwork,
       dailyQuotaLimit: form.artwork.dailyQuotaLimit,
-      derivativeCacheSizeMb: form.artwork.derivativeCacheSizeMb,
-      derivativeFormat: form.artwork.derivativeFormat,
-      derivativeRetentionDays: form.artwork.derivativeRetentionDays,
-      derivativeSizes: parseCommaSeparatedIntegers(form.artwork.derivativeSizesText, 'Artwork derivative sizes'),
       fetchEnabled: form.artwork.fetchEnabled,
       maxOriginalDimensionPixels: form.artwork.maxOriginalDimensionPixels,
       maxOriginalFileSizeBytes: form.artwork.maxOriginalFileSizeBytes,
-      refetchMissingAutomatically: form.artwork.refetchMissingAutomatically,
-      refreshAfterImport: form.artwork.refreshAfterImport,
-      refreshAfterLibraryScan: form.artwork.refreshAfterLibraryScan,
-      refreshAfterMetadataRefresh: form.artwork.refreshAfterMetadataRefresh,
       unassignedRetentionDays: form.artwork.unassignedRetentionDays,
     },
     security: { ...form.security },

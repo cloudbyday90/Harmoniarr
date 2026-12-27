@@ -10,17 +10,9 @@ function createSettingsPayload(overrides = {}) {
         captureEmbedded: true,
         captureFolderArtwork: true,
         dailyQuotaLimit: 500,
-        derivativeCacheSizeMb: 512,
-        derivativeFormat: 'jpeg',
-        derivativeRetentionDays: 14,
-        derivativeSizes: [128, 256],
         fetchEnabled: false,
         maxOriginalDimensionPixels: 2000,
         maxOriginalFileSizeBytes: 10485760,
-        refetchMissingAutomatically: true,
-        refreshAfterImport: false,
-        refreshAfterLibraryScan: true,
-        refreshAfterMetadataRefresh: false,
         unassignedRetentionDays: 30,
       },
       security: {
@@ -84,7 +76,6 @@ test('useSettingsForm loadSettings fetches and applies settings', async () => {
   assert.equal(form.security.csrfProtectionMode, 'required');
   assert.equal(form.security.enforceHttps, true);
   assert.equal(form.artwork.fetchEnabled, false);
-  assert.equal(form.artwork.derivativeSizesText, '128, 256');
   assert.equal(form.library.autoStartDownloadsAfterSelection, false);
   assert.equal(form.library.discoveryBatchSize, 10);
   assert.equal(form.slskd.baseUrl, 'http://slskd:5030');
@@ -279,7 +270,6 @@ test('useSettingsForm initial state has correct defaults', () => {
   assert.equal(form.library.autoStartDownloadsAfterSelection, true);
   assert.equal(form.slskd.baseUrl, 'http://slskd:5030');
   assert.equal(form.slskd.providerMode, 'external');
-  assert.equal(form.artwork.derivativeFormat, 'webp');
   assert.equal(form.providers.playlistExpansionPolicy, 'bounded');
 });
 

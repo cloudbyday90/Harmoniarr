@@ -22,19 +22,9 @@ test('buildArtworkRuntimePolicy converts settings into shared worker-facing poli
     settingsPayload: {
       settings: {
         artwork: {
-          captureEmbedded: false,
-          captureFolderArtwork: true,
-          derivativeCacheSizeMb: 2048,
-          derivativeFormat: 'jpeg',
-          derivativeRetentionDays: 14,
-          derivativeSizes: [320, 640],
           fetchEnabled: true,
           maxOriginalDimensionPixels: 4096,
           maxOriginalFileSizeBytes: 33554432,
-          refetchMissingAutomatically: true,
-          refreshAfterImport: false,
-          refreshAfterLibraryScan: true,
-          refreshAfterMetadataRefresh: true,
           unassignedRetentionDays: 120,
         },
       },
@@ -42,31 +32,12 @@ test('buildArtworkRuntimePolicy converts settings into shared worker-facing poli
   });
 
   assert.deepEqual(policy, {
-    automation: {
-      refreshAfterImport: false,
-      refreshAfterLibraryScan: true,
-      refreshAfterMetadataRefresh: true,
-    },
-    capture: {
-      embeddedArtworkEnabled: false,
-      folderArtworkEnabled: true,
-    },
     cleanup: {
-      derivativeCacheSizeMb: 2048,
-      derivativeRetentionDays: 14,
       unassignedRetentionDays: 120,
-    },
-    derivatives: {
-      format: 'jpeg',
-      profiles: [
-        { format: 'jpeg', key: '320-jpeg', size: 320 },
-        { format: 'jpeg', key: '640-jpeg', size: 640 },
-      ],
     },
     fetch: {
       dailyQuotaLimit: 1000,
       enabled: true,
-      refetchMissingAutomatically: true,
     },
     limits: {
       maxOriginalDimensionPixels: 4096,
@@ -86,19 +57,9 @@ test('createArtworkPolicyService reuses the shared settings payload for overview
   const settingsPayload = {
     settings: {
       artwork: {
-        captureEmbedded: true,
-        captureFolderArtwork: true,
-        derivativeCacheSizeMb: 1024,
-        derivativeFormat: 'webp',
-        derivativeRetentionDays: 30,
-        derivativeSizes: [256, 512],
         fetchEnabled: true,
         maxOriginalDimensionPixels: 4000,
         maxOriginalFileSizeBytes: 20971520,
-        refetchMissingAutomatically: false,
-        refreshAfterImport: true,
-        refreshAfterLibraryScan: false,
-        refreshAfterMetadataRefresh: true,
         unassignedRetentionDays: 90,
       },
     },
@@ -115,31 +76,12 @@ test('createArtworkPolicyService reuses the shared settings payload for overview
 
   assert.equal(settingsService.buildSettingsPayload.mock.callCount(), 1);
   assert.deepEqual(overview, {
-    automation: {
-      refreshAfterImport: true,
-      refreshAfterLibraryScan: false,
-      refreshAfterMetadataRefresh: true,
-    },
-    capture: {
-      embeddedArtworkEnabled: true,
-      folderArtworkEnabled: true,
-    },
     cleanup: {
-      derivativeCacheSizeMb: 1024,
-      derivativeRetentionDays: 30,
       unassignedRetentionDays: 90,
-    },
-    derivatives: {
-      format: 'webp',
-      profiles: [
-        { format: 'webp', key: '256-webp', size: 256 },
-        { format: 'webp', key: '512-webp', size: 512 },
-      ],
     },
     fetch: {
       dailyQuotaLimit: 1000,
       enabled: true,
-      refetchMissingAutomatically: false,
     },
     limits: {
       maxOriginalDimensionPixels: 4000,

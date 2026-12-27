@@ -23,33 +23,20 @@ test('normalizeSettingsPatch rejects an unknown Soulseek provider mode', () => {
   );
 });
 
-test('normalizeSettingsPatch accepts artwork worker configuration settings', () => {
+test('normalizeSettingsPatch accepts artwork settings', () => {
   const updates = normalizeSettingsPatch({
     artwork: {
-      derivativeCacheSizeMb: 2048,
-      derivativeFormat: 'jpeg',
-      derivativeSizes: [320, 640, 1280],
+      captureEmbedded: false,
       maxOriginalDimensionPixels: 4096,
       maxOriginalFileSizeBytes: 33554432,
-      refetchMissingAutomatically: true,
-      refreshAfterImport: false,
-      refreshAfterLibraryScan: true,
-      refreshAfterMetadataRefresh: true,
+      unassignedRetentionDays: 120,
     },
   });
 
   assert.deepEqual(updates, [{
     namespace: 'artwork',
-    settingKey: 'derivativeCacheSizeMb',
-    value: 2048,
-  }, {
-    namespace: 'artwork',
-    settingKey: 'derivativeFormat',
-    value: 'jpeg',
-  }, {
-    namespace: 'artwork',
-    settingKey: 'derivativeSizes',
-    value: [320, 640, 1280],
+    settingKey: 'captureEmbedded',
+    value: false,
   }, {
     namespace: 'artwork',
     settingKey: 'maxOriginalDimensionPixels',
@@ -60,20 +47,8 @@ test('normalizeSettingsPatch accepts artwork worker configuration settings', () 
     value: 33554432,
   }, {
     namespace: 'artwork',
-    settingKey: 'refetchMissingAutomatically',
-    value: true,
-  }, {
-    namespace: 'artwork',
-    settingKey: 'refreshAfterImport',
-    value: false,
-  }, {
-    namespace: 'artwork',
-    settingKey: 'refreshAfterLibraryScan',
-    value: true,
-  }, {
-    namespace: 'artwork',
-    settingKey: 'refreshAfterMetadataRefresh',
-    value: true,
+    settingKey: 'unassignedRetentionDays',
+    value: 120,
   }]);
 });
 

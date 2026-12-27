@@ -47,19 +47,6 @@ export function resolveArtworkStoragePaths({
   };
 }
 
-export function buildArtworkDerivativeProfiles(artworkSettings = {}) {
-  const format = artworkSettings.derivativeFormat ?? 'webp';
-  const sizes = Array.isArray(artworkSettings.derivativeSizes)
-    ? artworkSettings.derivativeSizes
-    : [];
-
-  return sizes.map((size) => ({
-    format,
-    key: `${size}-${format}`,
-    size,
-  }));
-}
-
 export function buildArtworkRuntimePolicy({
   appDataPath = process.env.HARMONIARR_APPDATA ?? '/app/data',
   settingsPayload = {},
@@ -67,28 +54,12 @@ export function buildArtworkRuntimePolicy({
   const artworkSettings = settingsPayload.settings?.artwork ?? {};
 
   return {
-    automation: {
-      refreshAfterImport: artworkSettings.refreshAfterImport ?? true,
-      refreshAfterLibraryScan: artworkSettings.refreshAfterLibraryScan ?? false,
-      refreshAfterMetadataRefresh: artworkSettings.refreshAfterMetadataRefresh ?? true,
-    },
-    capture: {
-      embeddedArtworkEnabled: artworkSettings.captureEmbedded ?? true,
-      folderArtworkEnabled: artworkSettings.captureFolderArtwork ?? true,
-    },
     cleanup: {
-      derivativeCacheSizeMb: artworkSettings.derivativeCacheSizeMb ?? 1024,
-      derivativeRetentionDays: artworkSettings.derivativeRetentionDays ?? 30,
       unassignedRetentionDays: artworkSettings.unassignedRetentionDays ?? 90,
-    },
-    derivatives: {
-      format: artworkSettings.derivativeFormat ?? 'webp',
-      profiles: buildArtworkDerivativeProfiles(artworkSettings),
     },
     fetch: {
       dailyQuotaLimit: artworkSettings.dailyQuotaLimit ?? 1000,
       enabled: artworkSettings.fetchEnabled ?? true,
-      refetchMissingAutomatically: artworkSettings.refetchMissingAutomatically ?? false,
     },
     limits: {
       maxOriginalDimensionPixels: artworkSettings.maxOriginalDimensionPixels ?? 4000,
@@ -103,20 +74,7 @@ export function createArtworkPolicyService({
   settingsService = createSettingsService(),
 } = {}) {
   function buildArtworkOverviewFromSettingsPayload(settingsPayload) {
-    const policy = buildArtworkRuntimePolicy({ appDataPath, settingsPayload });
-
-    return {
-      automation: policy.automation,
-      capture: policy.capture,
-      cleanup: policy.cleanup,
-      derivatives: {
-        format: policy.derivatives.format,
-        profiles: policy.derivatives.profiles,
-      },
-      fetch: policy.fetch,
-      limits: policy.limits,
-      storage: policy.storage,
-    };
+    return buildArtworkRuntimePolicy({ appDataPath, settingsPayload });
   }
 
   async function buildArtworkOverview() {

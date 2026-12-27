@@ -21,7 +21,6 @@ import { getErrorMessage } from '../lib/error-utils.js';
 import { fetchSettings as defaultFetchSettings, updateSettings as defaultUpdateSettings } from '../lib/settings-api.js';
 import { buildSettingsFormFingerprint } from '../lib/settings-form-fingerprint.js';
 import { buildSettingsUpdatePayload, normalizeDownloadMappings } from '../lib/settings-form.js';
-import { formatCommaSeparatedList } from '../lib/settings-media-storage-presentation.js';
 import { buildSettingsSaveSuccessMessage } from '../lib/settings-save-presentation.js';
 
 export function useSettingsForm({
@@ -44,17 +43,9 @@ export function useSettingsForm({
       captureEmbedded: true,
       captureFolderArtwork: true,
       dailyQuotaLimit: 1000,
-      derivativeCacheSizeMb: 1024,
-      derivativeFormat: 'webp',
-      derivativeRetentionDays: 30,
-      derivativeSizesText: '256, 512',
       fetchEnabled: true,
       maxOriginalDimensionPixels: 4000,
       maxOriginalFileSizeBytes: 20971520,
-      refetchMissingAutomatically: false,
-      refreshAfterImport: true,
-      refreshAfterLibraryScan: false,
-      refreshAfterMetadataRefresh: true,
       unassignedRetentionDays: 90,
     },
     security: {
@@ -156,10 +147,7 @@ export function useSettingsForm({
   ));
 
   function applySettings(payload) {
-    Object.assign(form.artwork, {
-      ...payload.settings.artwork,
-      derivativeSizesText: formatCommaSeparatedList(payload.settings.artwork?.derivativeSizes),
-    });
+    Object.assign(form.artwork, payload.settings.artwork);
     Object.assign(form.security, payload.settings.security);
     Object.assign(form.system, payload.settings.system);
     Object.assign(form.library, payload.settings.library);

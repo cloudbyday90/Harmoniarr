@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { expect } from 'playwright/test';
 import { inspectSettingsForm, traverseSettingsForm } from './settings-form-keyboard.js';
 
-async function verifyLabels(page, expectedFields = 20) {
+async function verifyLabels(page, expectedFields = 16) {
   const fields = await page.locator('.cfg-page form .hx-field').evaluateAll(nodes => nodes.map(node => {
     const control = node.querySelector('input,select,textarea'), label = node.querySelector('label');
     return { id: control.id, label: label.textContent.trim(), linked: label.control === control,
@@ -103,7 +103,7 @@ export async function runStorageLabelsScenario({ page, browserContext, baseUrl, 
       const geometry = await inspectSettingsForm(page); assert.equal(geometry.noHorizontalOverflow, true); assert.equal(geometry.barWithinForm, true);
       const forward = await traverseSettingsForm(page), reverse = await traverseSettingsForm(page, { backwards: true }); await preserved();
       if (configureZoom) assert.deepEqual(await page.evaluate(() => [globalThis.innerWidth, globalThis.innerHeight]), [320, 256]);
-      scenes.push({ label, theme, fields: 20, mappingRows: 4, geometry, forward, reverse });
+      scenes.push({ label, theme, fields: 16, mappingRows: 4, geometry, forward, reverse });
       if (evidenceDir && label !== 'reflow') {
         const filename = `storage-labels-${theme}-${label}.png`;
         const group = page.getByRole('group', { name: 'Path translation 1', exact: true });
@@ -137,7 +137,7 @@ export async function runStorageLabelsScenario({ page, browserContext, baseUrl, 
       removalFocus.push({ type: title, nextRow: true, previousRow: true, emptyListAdd: true, visible: true });
     }
     assert.equal(controlledSaves.length, 1); assert.equal(blockedWrites, 0); assert.deepEqual(errors, []); assert.ok(settingsReads > 0);
-    return { scenes, screenshots, fields: 20, rowIdentity: { mapping }, controlledSaves, removalFocus,
+    return { scenes, screenshots, fields: 16, rowIdentity: { mapping }, controlledSaves, removalFocus,
       draftPreserved: true, conditionalFields: true, disclosureReopen: true, settingsReads, blockedWrites, pageErrors: errors, noForwardedMutation: true,
       unqualifiedBrowseActions: await page.getByRole('button', { name: 'Browse…', exact: true }).count(), nativeZoom: Boolean(configureZoom) };
   } finally { page.off('pageerror', onError); await browserContext.unroute('**/api/v1/**', guard); }

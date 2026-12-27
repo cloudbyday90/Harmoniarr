@@ -7,16 +7,30 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadSettings } from '../../src/server/settings.js';
 
+const removedSettings = {
+  artwork: {
+    derivativeCacheSizeMb: 2048,
+    derivativeFormat: 'jpeg',
+    derivativeRetentionDays: 14,
+    derivativeSizes: [320, 640],
+    fanartTvEnabled: true,
+    providerOrder: ['fanartTv'],
+    refetchMissingAutomatically: true,
+    refreshAfterImport: false,
+    refreshAfterLibraryScan: true,
+    refreshAfterMetadataRefresh: false,
+  },
+  providers: { fanartTvEnabled: true },
+};
+
 test('settings that an older version saved and nothing uses any more are ignored', async () => {
+  const removed = Object.entries(removedSettings).flatMap(([namespace, values]) => Object.entries(values)
+    .map(([settingKey, value]) => ({ namespace, setting_key: settingKey, setting_value: value })));
   const settings = await loadSettings({ query: async () => ({ rows: [
-    { namespace: 'artwork', setting_key: 'fanartTvEnabled', setting_value: true },
-    { namespace: 'artwork', setting_key: 'providerOrder', setting_value: ['fanartTv'] },
-    { namespace: 'providers', setting_key: 'fanartTvEnabled', setting_value: true },
-    { namespace: 'providers', setting_key: 'spotifyEnabled', setting_value: true },
+    ...removed, { namespace: 'providers', setting_key: 'spotifyEnabled', setting_value: true },
   ] }) });
 
-  assert.equal('fanartTvEnabled' in settings.artwork, false);
-  assert.equal('providerOrder' in settings.artwork, false);
-  assert.equal('fanartTvEnabled' in settings.providers, false);
+  assert.deepEqual(removed.filter((row) => row.setting_key in settings[row.namespace])
+    .map((row) => `${row.namespace}.${row.setting_key}`), []);
   assert.equal(settings.providers.spotifyEnabled, true);
 });

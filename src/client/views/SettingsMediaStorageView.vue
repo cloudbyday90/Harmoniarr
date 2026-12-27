@@ -325,38 +325,6 @@ onBeforeUnmount(() => { quotaHistory.destroy(); });
             </div>
 
             <div class="cfg-group">
-              <p class="cfg-group-title">Thumbnails</p>
-              <p class="hx-text-muted">The app keeps small display copies of each cover so pages load quickly. These are <strong>cache files only</strong> — your actual artwork is stored separately and is never deleted just because a thumbnail expires. Leave everything in this section at the defaults.</p>
-              <div class="hx-form-row">
-                <div class="hx-field">
-                  <label class="hx-field-label" for="settings-storage-derivative-format">Image format</label>
-                  <select id="settings-storage-derivative-format" class="hx-select" v-model="form.artwork.derivativeFormat">
-                    <option value="webp">WebP — best choice for most people</option>
-                    <option value="jpeg">JPEG — if you're seeing display issues</option>
-                    <option value="png">PNG — lossless, largest file size</option>
-                  </select>
-                </div>
-                <div class="hx-field">
-                  <label class="hx-field-label" for="settings-storage-derivative-sizes-text">Thumbnail sizes</label>
-                  <input id="settings-storage-derivative-sizes-text" class="hx-input" v-model="form.artwork.derivativeSizesText" placeholder="256, 512" />
-                  <p class="cfg-field-hint">Leave this at the default. These are the sizes (in pixels) the app pre-generates so covers load quickly — changing it is rarely needed.</p>
-                </div>
-              </div>
-              <div class="hx-form-row">
-                <div class="hx-field">
-                  <label class="hx-field-label" for="settings-storage-derivative-cache-size-mb">Max thumbnail storage (MB)</label>
-                  <input id="settings-storage-derivative-cache-size-mb" class="hx-input" v-model.number="form.artwork.derivativeCacheSizeMb" type="number" min="64" max="16384" step="64" />
-                  <p class="cfg-field-hint">How much disk space thumbnails can use. 1,024 MB is plenty for most libraries. Old ones are deleted automatically when this limit is hit.</p>
-                </div>
-                <div class="hx-field">
-                  <label class="hx-field-label" for="settings-storage-derivative-retention-days">Regenerate after (days)</label>
-                  <input id="settings-storage-derivative-retention-days" class="hx-input" v-model.number="form.artwork.derivativeRetentionDays" type="number" min="1" max="3650" />
-                  <p class="cfg-field-hint">When a cached thumbnail is older than this, the app quietly regenerates it from the original. Your artwork is not deleted — only the small display copy is refreshed.</p>
-                </div>
-              </div>
-            </div>
-
-            <div class="cfg-group">
               <p class="cfg-group-title">Storage limits</p>
               <p class="hx-text-muted">These guard against storing absurdly large or corrupt image files. You almost certainly don't need to change any of this.</p>
               <div class="hx-form-row">
@@ -376,28 +344,6 @@ onBeforeUnmount(() => { quotaHistory.destroy(); });
                 <input id="settings-storage-unassigned-retention-days" class="hx-input" v-model.number="form.artwork.unassignedRetentionDays" type="number" min="1" max="3650" />
                 <p class="cfg-field-hint">Art that is linked to an album in your library is <strong>never</strong> automatically deleted. This only removes stray image files that aren't attached to anything — for example leftovers from a failed import.</p>
               </div>
-            </div>
-
-            <div class="cfg-group">
-              <p class="cfg-group-title">Automatic refresh</p>
-              <p class="hx-text-muted">Choose when Harmoniarr should look for better artwork on its own.</p>
-              <label class="cfg-check">
-                <input type="checkbox" v-model="form.artwork.refreshAfterMetadataRefresh" />
-                <span>After metadata is refreshed</span>
-              </label>
-              <label class="cfg-check">
-                <input type="checkbox" v-model="form.artwork.refreshAfterImport" />
-                <span>When an album is imported</span>
-              </label>
-              <label class="cfg-check">
-                <input type="checkbox" v-model="form.artwork.refreshAfterLibraryScan" />
-                <span>During library scans</span>
-              </label>
-              <label class="cfg-check">
-                <input type="checkbox" v-model="form.artwork.refetchMissingAutomatically" />
-                <span>Keep looking for missing art automatically</span>
-              </label>
-              <p class="cfg-field-hint" v-if="form.artwork.refetchMissingAutomatically">Harmoniarr will periodically retry albums that don't have any artwork yet.</p>
             </div>
 
         </SettingsDisclosure>

@@ -7,7 +7,6 @@ test('createSystemService reuses shared settings validation and configured paths
     buildArtworkOverviewFromSettingsPayload: t.mock.fn((settingsPayload) => ({
       fetch: {
         enabled: settingsPayload.settings.artwork.fetchEnabled,
-        refetchMissingAutomatically: settingsPayload.settings.artwork.refetchMissingAutomatically,
       },
     })),
   };
@@ -40,7 +39,6 @@ test('createSystemService reuses shared settings validation and configured paths
       settings: {
         artwork: {
           fetchEnabled: true,
-          refetchMissingAutomatically: false,
         },
         paths: {
           downloadMappings: [{
@@ -127,7 +125,6 @@ test('createSystemService reuses shared settings validation and configured paths
   assert.deepEqual(overview.artwork, {
     fetch: {
       enabled: true,
-      refetchMissingAutomatically: false,
     },
   });
   assert.deepEqual(overview.artworkMaintenance, {
@@ -237,7 +234,6 @@ test('createSystemService can omit dependency checks while preserving validation
     buildArtworkOverviewFromSettingsPayload: t.mock.fn(() => ({
       fetch: {
         enabled: false,
-        refetchMissingAutomatically: false,
       },
     })),
   };
@@ -297,7 +293,6 @@ test('createSystemService can omit dependency checks while preserving validation
   assert.deepEqual(overview.artwork, {
     fetch: {
       enabled: false,
-      refetchMissingAutomatically: false,
     },
   });
   assert.equal(overview.artworkMaintenance, null);

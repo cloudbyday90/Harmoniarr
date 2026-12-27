@@ -25,7 +25,6 @@ import {
   buildPathTranslationSetupPrompt,
   buildPathTranslationsDescription,
   buildPathTranslationsEmptyState,
-  formatCommaSeparatedList,
   formatMappingLabel,
   formatPathStatusLabel,
   formatPathStatusTone,
@@ -95,39 +94,6 @@ describe('formatPathStatusLabel', () => {
       const result = formatPathStatusLabel(v);
       assert.notEqual(result, v, `should not return raw value ${String(v)}`);
     }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// formatCommaSeparatedList
-// ---------------------------------------------------------------------------
-describe('formatCommaSeparatedList', () => {
-  it('joins array elements with a comma and space', () => {
-    assert.equal(formatCommaSeparatedList(['a', 'b', 'c']), 'a, b, c');
-  });
-
-  it('returns single element without trailing comma', () => {
-    assert.equal(formatCommaSeparatedList(['coverArtArchive']), 'coverArtArchive');
-  });
-
-  it('returns empty string for empty array', () => {
-    assert.equal(formatCommaSeparatedList([]), '');
-  });
-
-  it('returns empty string for null', () => {
-    assert.equal(formatCommaSeparatedList(null), '');
-  });
-
-  it('returns empty string for undefined', () => {
-    assert.equal(formatCommaSeparatedList(undefined), '');
-  });
-
-  it('returns empty string for a plain string (not an array)', () => {
-    assert.equal(formatCommaSeparatedList('a,b'), '');
-  });
-
-  it('handles arrays with numeric values', () => {
-    assert.equal(formatCommaSeparatedList([256, 512]), '256, 512');
   });
 });
 

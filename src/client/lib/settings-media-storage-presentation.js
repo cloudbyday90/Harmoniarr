@@ -45,17 +45,6 @@ export function formatPathStatusLabel(status) {
 }
 
 /**
- * Converts an array to a comma-separated string. Returns an empty string for
- * non-array inputs so the function is safe to use with raw API values.
- *
- * @param {unknown} value
- * @returns {string}
- */
-export function formatCommaSeparatedList(value) {
-  return Array.isArray(value) ? value.join(', ') : '';
-}
-
-/**
  * Returns a 1-based display label for a download path mapping by its
  * 0-based index. Used in the path validation card to identify each mapping.
  *

@@ -64,17 +64,9 @@ function createBaseSettings() {
     artwork: {
       captureEmbedded: true,
       captureFolderArtwork: true,
-      derivativeCacheSizeMb: 1024,
-      derivativeFormat: 'webp',
-      derivativeRetentionDays: 30,
-      derivativeSizes: [256, 512],
       fetchEnabled: true,
       maxOriginalDimensionPixels: 4000,
       maxOriginalFileSizeBytes: 20 * 1024 * 1024,
-      refetchMissingAutomatically: false,
-      refreshAfterImport: true,
-      refreshAfterLibraryScan: false,
-      refreshAfterMetadataRefresh: true,
       unassignedRetentionDays: 90,
     },
     slskd: {
@@ -384,11 +376,10 @@ test('createSettingsService persists artwork settings updates through the shared
       buildSecretMutation: () => ({
         sanitizedPatch: {
           artwork: {
-            derivativeCacheSizeMb: 2048,
+            captureEmbedded: false,
             maxOriginalDimensionPixels: 4096,
             maxOriginalFileSizeBytes: 33554432,
-            refetchMissingAutomatically: true,
-            refreshAfterLibraryScan: true,
+            unassignedRetentionDays: 120,
           },
         },
         updatedKeys: [],
@@ -405,11 +396,10 @@ test('createSettingsService persists artwork settings updates through the shared
   const result = await settingsService.updateSettings({
     patch: {
       artwork: {
-        derivativeCacheSizeMb: 2048,
+        captureEmbedded: false,
         maxOriginalDimensionPixels: 4096,
         maxOriginalFileSizeBytes: 33554432,
-        refetchMissingAutomatically: true,
-        refreshAfterLibraryScan: true,
+        unassignedRetentionDays: 120,
       },
     },
     actorUserId: 'user-1',
@@ -421,8 +411,8 @@ test('createSettingsService persists artwork settings updates through the shared
   assert.equal(persistSettingsFn.mock.callCount(), 1);
   assert.deepEqual(persistSettingsFn.mock.calls[0].arguments[0], [{
     namespace: 'artwork',
-    settingKey: 'derivativeCacheSizeMb',
-    value: 2048,
+    settingKey: 'captureEmbedded',
+    value: false,
   }, {
     namespace: 'artwork',
     settingKey: 'maxOriginalDimensionPixels',
@@ -433,12 +423,8 @@ test('createSettingsService persists artwork settings updates through the shared
     value: 33554432,
   }, {
     namespace: 'artwork',
-    settingKey: 'refetchMissingAutomatically',
-    value: true,
-  }, {
-    namespace: 'artwork',
-    settingKey: 'refreshAfterLibraryScan',
-    value: true,
+    settingKey: 'unassignedRetentionDays',
+    value: 120,
   }]);
   assert.deepEqual(result.updates, persistSettingsFn.mock.calls[0].arguments[0]);
 });

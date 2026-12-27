@@ -477,16 +477,15 @@ Backup and restore stance:
 
 Artwork handling should be operator-configurable, but it should remain asynchronous and non-blocking for normal metadata, search, import, and library workflows.
 
-Recommended artwork settings:
+Artwork settings:
 
-- Enable or disable external artwork fetching globally.
-- Whether embedded artwork extracted from imported files is eligible to become a durable asset.
-- Whether candidate-folder artwork is eligible to become a durable asset.
-- Which derivative sizes and formats should be generated for UI use.
-- Maximum original-image size or dimension policy before downscale or reject rules apply.
-- Cleanup thresholds for derivative cache size, derivative age, and unassigned-original retention.
-- Whether artwork refresh should occur automatically after metadata refresh, import acceptance, or library rescan.
-- Whether missing artwork should be refetched automatically or only on user action.
+- Enable or disable external artwork fetching globally, and its daily request limit.
+- Whether a library scan saves the covers stored inside audio files.
+- Whether a library scan saves cover images found in music folders.
+- Maximum original-image size and dimensions; larger images are refused.
+- How long an unassigned original is kept before cleanup.
+
+Add a setting only together with the feature that reads it.
 
 Worker model:
 

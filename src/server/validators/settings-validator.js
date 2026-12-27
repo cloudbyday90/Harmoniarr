@@ -152,29 +152,6 @@ const settingDefinitions = {
       defaultValue: true,
       normalize: normalizeBooleanSetting('artwork.captureFolderArtwork'),
     },
-    derivativeFormat: {
-      defaultValue: 'webp',
-      normalize(value) {
-        const normalized = String(value).trim().toLowerCase();
-        if (!['webp', 'jpeg', 'png'].includes(normalized)) {
-          throw createSettingsValidationError('artwork.derivativeFormat must be one of webp, jpeg, png');
-        }
-
-        return normalized;
-      },
-    },
-    derivativeSizes: {
-      defaultValue: [256, 512],
-      normalize(value) {
-        if (!Array.isArray(value) || value.length === 0) {
-          throw createSettingsValidationError('artwork.derivativeSizes must be a non-empty array');
-        }
-
-        const normalized = value.map((entry) => normalizeIntegerSetting('artwork.derivativeSizes entry', entry, { min: 64, max: 4096 }));
-
-        return [...new Set(normalized)].sort((left, right) => left - right);
-      },
-    },
     maxOriginalFileSizeBytes: {
       defaultValue: 20 * 1024 * 1024,
       normalize(value) {
@@ -187,39 +164,11 @@ const settingDefinitions = {
         return normalizeIntegerSetting('artwork.maxOriginalDimensionPixels', value, { min: 256, max: 8192 });
       },
     },
-    derivativeCacheSizeMb: {
-      defaultValue: 1024,
-      normalize(value) {
-        return normalizeIntegerSetting('artwork.derivativeCacheSizeMb', value, { min: 64, max: 16384 });
-      },
-    },
-    derivativeRetentionDays: {
-      defaultValue: 30,
-      normalize(value) {
-        return normalizeIntegerSetting('artwork.derivativeRetentionDays', value, { min: 1, max: 3650 });
-      },
-    },
     unassignedRetentionDays: {
       defaultValue: 90,
       normalize(value) {
         return normalizeIntegerSetting('artwork.unassignedRetentionDays', value, { min: 1, max: 3650 });
       },
-    },
-    refreshAfterMetadataRefresh: {
-      defaultValue: true,
-      normalize: normalizeBooleanSetting('artwork.refreshAfterMetadataRefresh'),
-    },
-    refreshAfterImport: {
-      defaultValue: true,
-      normalize: normalizeBooleanSetting('artwork.refreshAfterImport'),
-    },
-    refreshAfterLibraryScan: {
-      defaultValue: false,
-      normalize: normalizeBooleanSetting('artwork.refreshAfterLibraryScan'),
-    },
-    refetchMissingAutomatically: {
-      defaultValue: false,
-      normalize: normalizeBooleanSetting('artwork.refetchMissingAutomatically'),
     },
   },
   slskd: {
@@ -584,7 +533,11 @@ function normalizeTemplateSetting(settingName, value) {
 // Settings that earlier versions had and nothing uses any more. Backups made by those versions, and pages
 // left open during an update, still send them, so they are accepted and ignored.
 const retiredSettings = {
-  artwork: ['fanartTvEnabled', 'providerOrder'],
+  artwork: [
+    'derivativeCacheSizeMb', 'derivativeFormat', 'derivativeRetentionDays', 'derivativeSizes', 'fanartTvEnabled',
+    'providerOrder', 'refetchMissingAutomatically', 'refreshAfterImport', 'refreshAfterLibraryScan',
+    'refreshAfterMetadataRefresh',
+  ],
   providers: ['fanartTvEnabled'],
 };
 

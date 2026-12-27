@@ -1218,7 +1218,6 @@ test('system overview route requires a session and returns the shared overview p
     artwork: {
       fetch: {
         enabled: true,
-        refetchMissingAutomatically: false,
       },
     },
     service: {
@@ -1373,7 +1372,6 @@ test('system overview route requires a session and returns the shared overview p
       artwork: {
         fetch: {
           enabled: true,
-          refetchMissingAutomatically: false,
         },
       },
       service: {
