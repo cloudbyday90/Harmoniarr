@@ -221,6 +221,7 @@ src/server/migrations/
 
 ```
 src/client/composables/
+  useAlbumCovers.js              — Covers for a list of albums that keeps refreshing
   useArtworkBatchResolve.js      — Batch resolve composable (50-item chunks, graceful failure)
   useArtworkQuota.js             — Quota status composable
 
@@ -505,7 +506,8 @@ Instantiated once per view. Handles:
 |---|---|---|
 | `SearchView` | After search results load | Artist thumbnails + release covers |
 | `LibraryView` | Watches `displayReleases` | Release covers (with release/release-group MBID fallback) |
-| `MyRequestsView` | Watches `requests` through `useRequestArtwork` | Release covers, once for each request and again when its status changes |
+| `MyRequestsView` | Watches `requests` through `useAlbumCovers` | Release covers, once for each request. A request without a cover is asked about again when its status changes |
+| `ActivityReleasesView`, `RequesterHomePanel` (release strip) | Watch the release radar through `useAlbumCovers` | Release-group covers, once for each album. An album without a cover is asked about again when its status changes |
 | `ArtistDetailView` | On mount + MBID change | Hero: `artist_background` + `artist_thumbnail` via single resolve. Discography: `cover_front` via batch resolve. Related artists: `artist_thumbnail` via batch resolve |
 | `DiscoverView` | Watches `seeds`, `suggestions`, `results` | Seed chips: `artist_thumbnail` with circular 1.5rem avatar. Suggestions + search results: `artist_thumbnail` via batch resolve with `<img>` / avatar fallback |
 

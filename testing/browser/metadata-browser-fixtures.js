@@ -342,6 +342,16 @@ const metadataFixture = {
       dominantColor: { chroma: 0.1, hex: '#4d3431', hue: 12, lightness: 0.33 },
       url: buildArtworkDataUri('AT', '#4d3431'),
     },
+    [buildArtworkKey('musicbrainz_release_group', 'mb-rg-pending', 'cover_front')]: {
+      assetId: 'asset-pending-rg',
+      dominantColor: { chroma: 0.1, hex: '#654224', hue: 62, lightness: 0.41 },
+      url: buildArtworkDataUri('Pending', '#654224'),
+    },
+    [buildArtworkKey('musicbrainz_release_group', 'mb-rg-coming', 'cover_front')]: {
+      assetId: 'asset-coming-rg',
+      dominantColor: { chroma: 0.08, hex: '#274a36', hue: 156, lightness: 0.36 },
+      url: buildArtworkDataUri('Coming', '#274a36'),
+    },
     [buildArtworkKey('musicbrainz_release_group', musicHasTheRightToChildren.releaseGroup.id, 'cover_front')]: {
       assetId: 'asset-mhtrtc-rg',
       dominantColor: { chroma: 0.1, hex: '#654224', hue: 62, lightness: 0.41 },

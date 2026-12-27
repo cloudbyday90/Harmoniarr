@@ -146,7 +146,7 @@ suite('Request action browser verification', () => {
     });
   });
   for (const surface of ['activity', 'requester-home']) {
-    test(`${surface} keeps confirmation controls locked during submission and restores retry`, {
+    test(`${surface} shows album covers, keeps confirmation controls locked during submission and restores retry`, {
       timeout: integrationRuntimeConfig.scenarioTimeoutMs,
     }, async (t) => {
       if (runtimeUnavailableReason) {
@@ -164,11 +164,19 @@ suite('Request action browser verification', () => {
           });
         }
         await page.route('**/api/v1/library/release-radar*', (route) => route.fulfill({
-          json: { recent: [{ musicbrainzReleaseGroupId: 'mb-rg-pending', releaseGroupTitle: 'Pending release', artistName: 'Fixture artist' }], upcoming: [] },
+          json: {
+            recent: [{ musicbrainzReleaseGroupId: 'mb-rg-pending', releaseGroupTitle: 'Pending release', artistName: 'Fixture artist' }],
+            upcoming: [{ musicbrainzReleaseGroupId: 'mb-rg-coming', releaseGroupTitle: 'Coming release', artistName: 'Fixture artist' }],
+          },
         }));
         await page.goto(`${baseUrl}/app${surface === 'activity' ? '/activity/releases' : ''}`, { waitUntil: 'domcontentloaded' });
+        const serverCover = 'img[src^="data:"]';
+        for (const title of ['Pending release', 'Coming release']) {
+          await page.locator('.hx-media-card').filter({ hasText: title }).locator(serverCover).waitFor();
+        }
         await page.getByRole('button', { name: 'Request Pending release', exact: true }).click();
         const dialog = page.getByRole('dialog', { name: 'Request this release?' });
+        await dialog.locator(serverCover).waitFor();
         const recipient = dialog.getByLabel('Request for');
         if (surface === 'activity') await recipient.selectOption('fixture-listener-user');
         else assert.equal(await recipient.count(), 0);

@@ -24,6 +24,7 @@ import ConfirmRequestModal from '../media/ConfirmRequestModal.vue';
 import EmptyState from '../EmptyState.vue';
 import GridControls from '../GridControls.vue';
 import ReleaseCard from '../media/ReleaseCard.vue';
+import { useAlbumCovers } from '../../composables/useAlbumCovers.js';
 import { useAlbumRequestDialog } from '../../composables/useAlbumRequestDialog.js';
 import { useAlbumStatuses } from '../../composables/useAlbumStatuses.js';
 import { useArtworkGridRoving } from '../../composables/useArtworkGridRoving.js';
@@ -56,6 +57,7 @@ const radarStrip = computed(() => [
 const hasRadar = computed(() => radarStrip.value.length > 0);
 
 const { markRequested, statusOf } = useAlbumStatuses({ getReleases: () => radarStrip.value });
+const { getAlbumCover } = useAlbumCovers({ getAlbums: () => radarStrip.value, statusOf });
 const {
   close: closeRequestDialog,
   confirm: confirmRequest,
@@ -202,6 +204,9 @@ onBeforeUnmount(() => {
             :release="release"
             :album-status="statusOf(release)"
             :requesting="isRequesting(release)"
+            :local-src="getAlbumCover(release)?.url ?? null"
+            :dominant-color="getAlbumCover(release)?.dominantColor ?? null"
+            :artwork-asset-id="getAlbumCover(release)?.assetId ?? null"
             class="radar-strip-card"
             @request="openRequestDialog"
           />
@@ -310,6 +315,7 @@ onBeforeUnmount(() => {
   <ConfirmRequestModal
     v-model:requested-for-user-id="requestedForUserId"
     v-bind="requestDialogProps"
+    :artwork-url="getAlbumCover(requestDialogProps.release)?.url ?? null"
     @confirm="confirmRequest"
     @close="closeRequestDialog"
   />

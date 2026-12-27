@@ -21,6 +21,7 @@ import { computed, onMounted, useTemplateRef } from 'vue';
 import ConfirmRequestModal from '../components/media/ConfirmRequestModal.vue';
 import ActivityResourceState from '../components/activity/ActivityResourceState.vue';
 import ReleaseCard from '../components/media/ReleaseCard.vue';
+import { useAlbumCovers } from '../composables/useAlbumCovers.js';
 import { useAlbumRequestDialog } from '../composables/useAlbumRequestDialog.js';
 import { useAlbumStatuses } from '../composables/useAlbumStatuses.js';
 import { useArtworkGridRoving } from '../composables/useArtworkGridRoving.js';
@@ -45,9 +46,9 @@ useArtworkGridRoving(() => upcomingGridEl.value, {
   count: () => radar.upcoming.value.length,
 });
 
-const { markRequested, statusOf } = useAlbumStatuses({
-  getReleases: () => [...radar.recent.value, ...radar.upcoming.value],
-});
+const getReleases = () => [...radar.recent.value, ...radar.upcoming.value];
+const { markRequested, statusOf } = useAlbumStatuses({ getReleases });
+const { getAlbumCover } = useAlbumCovers({ getAlbums: getReleases, statusOf });
 const {
   close: closeRequestDialog,
   confirm: confirmRequest,
@@ -127,6 +128,9 @@ onMounted(() => radar.load());
                 :release="release"
                 :album-status="statusOf(release)"
                 :requesting="isRequesting(release)"
+                :local-src="getAlbumCover(release)?.url ?? null"
+                :dominant-color="getAlbumCover(release)?.dominantColor ?? null"
+                :artwork-asset-id="getAlbumCover(release)?.assetId ?? null"
                 @request="openRequestDialog"
               />
             </li>
@@ -163,6 +167,9 @@ onMounted(() => radar.load());
                 :release="release"
                 :album-status="statusOf(release)"
                 :requesting="isRequesting(release)"
+                :local-src="getAlbumCover(release)?.url ?? null"
+                :dominant-color="getAlbumCover(release)?.dominantColor ?? null"
+                :artwork-asset-id="getAlbumCover(release)?.assetId ?? null"
                 @request="openRequestDialog"
               />
             </li>
@@ -175,6 +182,7 @@ onMounted(() => radar.load());
   <ConfirmRequestModal
     v-model:requested-for-user-id="requestedForUserId"
     v-bind="requestDialogProps"
+    :artwork-url="getAlbumCover(requestDialogProps.release)?.url ?? null"
     @confirm="confirmRequest"
     @close="closeRequestDialog"
   />
