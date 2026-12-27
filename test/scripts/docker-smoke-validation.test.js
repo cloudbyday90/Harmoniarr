@@ -47,7 +47,7 @@ function createSmokeApiFetchStub({
       requestTimeoutMs: 15000,
     },
     system: {
-      logLevel: 'info',
+      baseUrl: '',
     },
   },
 } = {}) {
@@ -955,9 +955,9 @@ test('validateDockerUpgradePath validates persisted settings across a baseline-t
   assert.equal(result.baselineImageRef, 'ghcr.io/example/harmoniarr:v0.0.9');
   assert.equal(result.candidateImageRef, null);
   assert.deepEqual(result.settingsPersistence, {
-    baselineLogLevel: 'debug',
-    expectedLogLevel: 'debug',
-    observedLogLevel: 'debug',
+    baselineRequestTimeoutMs: 20000,
+    expectedRequestTimeoutMs: 20000,
+    observedRequestTimeoutMs: 20000,
     persisted: true,
   });
   assert.equal(result.baselineRuntime.sawBootstrapLog, true);

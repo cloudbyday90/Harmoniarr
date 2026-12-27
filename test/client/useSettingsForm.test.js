@@ -23,7 +23,6 @@ function createSettingsPayload(overrides = {}) {
       },
       system: {
         baseUrl: 'https://example.com',
-        logLevel: 'debug',
       },
       library: {
         autoStartDownloadsAfterSelection: false,
@@ -72,7 +71,6 @@ test('useSettingsForm loadSettings fetches and applies settings', async () => {
 
   assert.equal(isLoading.value, false);
   assert.equal(form.system.baseUrl, 'https://example.com');
-  assert.equal(form.system.logLevel, 'debug');
   assert.equal(form.security.csrfProtectionMode, 'required');
   assert.equal(form.security.enforceHttps, true);
   assert.equal(form.artwork.fetchEnabled, false);
@@ -169,7 +167,7 @@ test('useSettingsForm saveSettings leaves a retryable save error without creatin
   });
 
   await loadSettings();
-  form.system.logLevel = 'warn';
+  form.system.baseUrl = 'https://first-try.example';
   await saveSettings();
 
   assert.equal(errorMessage.value, 'Save failed');
@@ -266,7 +264,6 @@ test('useSettingsForm initial state has correct defaults', () => {
   assert.equal(errorMessage.value, '');
   assert.equal(successMessage.value, '');
   assert.equal(form.security.csrfProtectionMode, 'disabled');
-  assert.equal(form.system.logLevel, 'info');
   assert.equal(form.library.autoStartDownloadsAfterSelection, true);
   assert.equal(form.slskd.baseUrl, 'http://slskd:5030');
   assert.equal(form.slskd.providerMode, 'external');

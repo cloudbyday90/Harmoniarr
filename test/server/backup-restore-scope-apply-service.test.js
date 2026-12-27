@@ -106,7 +106,7 @@ test('applyRestoreScopes applies settings-backed scopes, wanted, and monitoring 
         },
         settings: {
           system: {
-            logLevel: 'debug',
+            baseUrl: 'https://harmoniarr.example',
           },
         },
       },

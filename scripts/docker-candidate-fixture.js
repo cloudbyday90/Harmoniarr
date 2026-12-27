@@ -70,7 +70,7 @@ export function createDockerCandidateCompose({ baselineConfiguration, projectNam
         environment: {
           TZ: 'UTC', UMASK: '0022', APP_PORT: '3000',
           HARMONIARR_BASE_URL: '', HARMONIARR_CONTACT_URL: 'https://example.invalid/harmoniarr-acceptance',
-          HARMONIARR_CONTACT_EMAIL: '', HARMONIARR_LOG_LEVEL: 'info',
+          HARMONIARR_CONTACT_EMAIL: '',
           HARMONIARR_BOOTSTRAP_OWNER_CLAIM_CODE: composeInput('HARMONIARR_BOOTSTRAP_OWNER_CLAIM_CODE', false),
           HARMONIARR_BOOTSTRAP_OWNER_EMAIL: composeInput('HARMONIARR_BOOTSTRAP_OWNER_EMAIL', false),
           HARMONIARR_BOOTSTRAP_OWNER_USERNAME: composeInput('HARMONIARR_BOOTSTRAP_OWNER_USERNAME', false),

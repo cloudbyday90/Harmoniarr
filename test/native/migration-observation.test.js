@@ -51,7 +51,7 @@ test('prepared migration observation supports concurrent HTTP reads and explicit
     assert.equal((await onboarding()).response.status, 401);
     assert.equal((await preview('00000000-0000-4000-8000-000000000000')).response.status, 401);
     assert.equal((await client.requestJson('/api/v1/bootstrap/admin', { method: 'POST', json: { username: 'observation-admin', password: 'ObservationFixture123!' } })).response.status, 201);
-    const initialLogLevel = (await client.requestJson('/api/v1/settings')).payload.settings.system.logLevel;
+    const initialTimeout = (await client.requestJson('/api/v1/settings')).payload.settings.providers.requestTimeoutMs;
     guard = await createMigrationObservationGuard(pool); const catalogBefore = await guard.getCatalogIdentity(); assert.ok(catalogBefore);
     await assert.rejects(ensureSchemaTable(pool), error => error.code === '25006');
     assert.deepEqual(await getMigrationStatus(), { available: 115, applied: 115, pending: [] });
@@ -84,11 +84,11 @@ test('prepared migration observation supports concurrent HTTP reads and explicit
     assert.equal(incompatible.payload.compatibility.currentMigrationLevel, 'pending:1');
     await verifyBackup(await createBackup('observation-pending'), 'pending:1');
     await pool.query("UPDATE schema_migrations SET status='applied' WHERE filename=$1", [pendingFilename]); pendingFilename = null;
-    assert.equal((await client.requestJson('/api/v1/settings', { method: 'PUT', json: { system: { logLevel: 'debug' } } })).response.status, 200);
+    assert.equal((await client.requestJson('/api/v1/settings', { method: 'PUT', json: { providers: { requestTimeoutMs: initialTimeout + 1000 } } })).response.status, 200);
     const applied = await client.requestJson(`/api/v1/recovery/backups/${firstId}/restore-apply`, { method: 'POST',
       headers: { 'idempotency-key': 'observation-restore-apply' }, json: { expectedPayloadSha256: first.payload.backupArtifact.payloadSha256 } });
     assert.equal(applied.response.status, 202); assert.equal(applied.payload.run.status, 'completed');
-    assert.equal((await client.requestJson('/api/v1/settings')).payload.settings.system.logLevel, initialLogLevel);
+    assert.equal((await client.requestJson('/api/v1/settings')).payload.settings.providers.requestTimeoutMs, initialTimeout);
     await pool.query("UPDATE app_users SET role='requester' WHERE username='observation-admin'");
     assert.equal((await onboarding()).response.status, 403); assert.equal((await preview(firstId)).response.status, 403);
     assert.equal((await createBackup('observation-requester')).response.status, 403);

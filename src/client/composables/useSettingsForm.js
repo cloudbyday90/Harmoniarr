@@ -56,7 +56,6 @@ export function useSettingsForm({
     },
     system: {
       baseUrl: '',
-      logLevel: 'info',
     },
     library: {
       autoStartDownloadsAfterSelection: true,

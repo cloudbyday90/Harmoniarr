@@ -27,7 +27,7 @@ for (const savedMode of [null, 'disabled', 'required']) {
         try {
           await client.query(`
             INSERT INTO app_settings (namespace, setting_key, setting_value)
-            VALUES ('system', 'logLevel', '"warn"'::jsonb)
+            VALUES ('providers', 'requestTimeoutMs', '20000'::jsonb)
           `);
           if (savedMode !== null) {
             await client.query(`
@@ -44,8 +44,8 @@ for (const savedMode of [null, 'disabled', 'required']) {
         assert.equal((await bootstrapAdminSession(client)).response.status, 201);
         const settings = await client.requestJson('/api/v1/settings');
         assert.equal(settings.payload.settings.security.csrfProtectionMode, savedMode ?? 'required');
-        assert.equal(settings.payload.settings.system.logLevel, 'warn');
-        const request = { method: 'PUT', csrf: false, json: { system: { logLevel: 'debug' } } };
+        assert.equal(settings.payload.settings.providers.requestTimeoutMs, 20000);
+        const request = { method: 'PUT', csrf: false, json: { providers: { requestTimeoutMs: 21000 } } };
         const opening = (await getPoolFn().query('SELECT * FROM app_settings ORDER BY namespace, setting_key')).rows;
         const result = await client.requestJson('/api/v1/settings', request);
         assert.equal(result.response.status, savedMode === 'disabled' ? 200 : 403);
@@ -60,7 +60,7 @@ for (const savedMode of [null, 'disabled', 'required']) {
         assert.equal(enable.payload.settings.security.csrfProtectionMode, 'required');
         const enabledRows = (await getPoolFn().query('SELECT * FROM app_settings ORDER BY namespace, setting_key')).rows;
         const refused = await client.requestJson('/api/v1/settings', {
-          ...request, json: { system: { logLevel: 'error' } },
+          ...request, json: { providers: { requestTimeoutMs: 22000 } },
         });
         assert.equal(refused.response.status, 403);
         assert.equal(refused.payload.error.code, 'csrf_required');

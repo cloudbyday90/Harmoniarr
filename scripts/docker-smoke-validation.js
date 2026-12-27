@@ -32,9 +32,10 @@ const defaultSmokeRequestTargetCredentials = Object.freeze({
   role: 'requester',
   username: 'smoke-listener',
 });
+// The version before and the version after the upgrade both need to have this setting.
 const defaultUpgradeSettingsProbe = Object.freeze({
-  system: {
-    logLevel: 'debug',
+  providers: {
+    requestTimeoutMs: 20_000,
   },
 });
 const defaultStartupValidationFailureScenario = Object.freeze({
@@ -667,16 +668,16 @@ async function validateUpgradeSettingsPersistence({
   });
 
   const settings = await getSettingsSnapshot({ client });
-  const expectedLogLevel = settingsProbe?.system?.logLevel ?? null;
-  const observedLogLevel = settings?.system?.logLevel ?? null;
+  const expectedRequestTimeoutMs = settingsProbe?.providers?.requestTimeoutMs ?? null;
+  const observedRequestTimeoutMs = settings?.providers?.requestTimeoutMs ?? null;
 
-  if (expectedLogLevel !== observedLogLevel) {
-    throw new Error(`Docker smoke validation expected upgraded settings log level ${expectedLogLevel}, but observed ${observedLogLevel}`);
+  if (expectedRequestTimeoutMs !== observedRequestTimeoutMs) {
+    throw new Error(`Docker smoke validation expected upgraded settings provider request timeout ${expectedRequestTimeoutMs}, but observed ${observedRequestTimeoutMs}`);
   }
 
   return {
-    expectedLogLevel,
-    observedLogLevel,
+    expectedRequestTimeoutMs,
+    observedRequestTimeoutMs,
     persisted: true,
   };
 }
@@ -1585,7 +1586,7 @@ export async function validateDockerUpgradePath({
       projectName,
       settingsPersistence: {
         ...settingsPersistence,
-        baselineLogLevel: baselineSettings?.system?.logLevel ?? null,
+        baselineRequestTimeoutMs: baselineSettings?.providers?.requestTimeoutMs ?? null,
       },
       upgradedRuntime,
       workspaceRoot,

@@ -55,17 +55,6 @@ const settingDefinitions = {
         return value.trim();
       },
     },
-    logLevel: {
-      defaultValue: process.env.HARMONIARR_LOG_LEVEL ?? 'info',
-      normalize(value) {
-        const normalized = String(value).trim().toLowerCase();
-        if (!['debug', 'info', 'warn', 'error'].includes(normalized)) {
-          throw createSettingsValidationError('system.logLevel must be one of debug, info, warn, error');
-        }
-
-        return normalized;
-      },
-    },
   },
   security: {
     csrfProtectionMode: {
@@ -539,6 +528,7 @@ const retiredSettings = {
     'refreshAfterMetadataRefresh',
   ],
   providers: ['fanartTvEnabled'],
+  system: ['logLevel'],
 };
 
 export function getDefaultSettings() {

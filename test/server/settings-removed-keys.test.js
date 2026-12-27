@@ -21,6 +21,7 @@ const removedSettings = {
     refreshAfterMetadataRefresh: false,
   },
   providers: { fanartTvEnabled: true },
+  system: { logLevel: 'debug' },
 };
 
 test('settings that an older version saved and nothing uses any more are ignored', async () => {

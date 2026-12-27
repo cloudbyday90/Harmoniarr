@@ -14,7 +14,6 @@ function createSettings(overrides = {}) {
   return {
     system: {
       baseUrl: '',
-      logLevel: 'info',
     },
     paths: {
       downloadMappings: [{

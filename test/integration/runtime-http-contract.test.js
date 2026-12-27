@@ -38,7 +38,7 @@ async function readSettingsRows(getPoolFn) {
   `)).rows;
 }
 
-const patch = { system: { logLevel: 'debug' } };
+const patch = { providers: { requestTimeoutMs: 20000 } };
 
 async function requireCsrfProtection(client) {
   const configured = await client.requestJson('/api/v1/settings', {
@@ -66,10 +66,10 @@ test('native default settings mutations reject anonymous callers and invalid CSR
   }
   const valid = await client.requestJson('/api/v1/settings', { method: 'PUT', json: patch });
   assert.equal(valid.response.status, 200);
-  assert.equal(valid.payload.settings.system.logLevel, 'debug');
+  assert.equal(valid.payload.settings.providers.requestTimeoutMs, 20000);
   assert.equal(valid.payload.settings.security.csrfProtectionMode, 'required');
   assert.deepEqual(await readSettingsRows(getPoolFn), [
-    ...protectedRows, { namespace: 'system', setting_key: 'logLevel', setting_value: 'debug' },
+    ...protectedRows, { namespace: 'providers', setting_key: 'requestTimeoutMs', setting_value: 20000 },
   ]);
 }));
 

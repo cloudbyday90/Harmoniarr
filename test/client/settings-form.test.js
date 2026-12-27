@@ -93,7 +93,7 @@ test('buildSettingsUpdatePayload preserves the existing slskd api key when the f
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [{ slskdPrefix: '/downloads/completed', harmoniarrPrefix: '/data/downloads/completed' }],
       downloads: '/data/downloads',
@@ -127,7 +127,7 @@ test('buildSettingsUpdatePayload preserves the existing slskd api key when the f
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [{ slskdPrefix: '/downloads/completed', harmoniarrPrefix: '/data/downloads/completed' }],
       downloads: '/data/downloads',
@@ -196,7 +196,7 @@ test('buildSettingsUpdatePayload includes slskd api key updates and explicit cle
       secureCookies: true,
       strictTransportSecurity: true,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -220,7 +220,7 @@ test('buildSettingsUpdatePayload includes slskd api key updates and explicit cle
       secureCookies: true,
       strictTransportSecurity: true,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -259,7 +259,7 @@ test('buildSettingsUpdatePayload keeps external connection details out of disabl
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -295,7 +295,7 @@ test('buildSettingsUpdatePayload includes provider intake settings and secret mu
       secureCookies: true,
       strictTransportSecurity: true,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -365,7 +365,7 @@ test('buildSettingsUpdatePayload includes library discovery scheduling fields', 
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -410,7 +410,7 @@ test('buildSettingsUpdatePayload includes scoring weight fields', () => {
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -453,7 +453,7 @@ test('buildSettingsUpdatePayload includes acquisition policy fields', () => {
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -487,7 +487,7 @@ test('buildSettingsUpdatePayload includes acquisition defaults from createAcquis
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -526,7 +526,7 @@ test('buildSettingsUpdatePayload includes retention fields', () => {
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -562,7 +562,7 @@ test('buildSettingsUpdatePayload includes retention defaults from createRetentio
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -609,7 +609,7 @@ test('buildSettingsUpdatePayload includes fidelity fields', () => {
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -652,7 +652,7 @@ test('buildSettingsUpdatePayload includes fidelity defaults from createFidelityF
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -701,7 +701,7 @@ test('buildSettingsUpdatePayload includes naming template fields', () => {
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',
@@ -740,7 +740,7 @@ test('buildSettingsUpdatePayload includes naming defaults from createNamingForm'
       secureCookies: false,
       strictTransportSecurity: false,
     },
-    system: { baseUrl: '', logLevel: 'info' },
+    system: { baseUrl: '' },
     paths: {
       downloadMappings: [],
       downloads: '/data/downloads',

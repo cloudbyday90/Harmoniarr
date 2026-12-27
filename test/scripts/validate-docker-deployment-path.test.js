@@ -87,7 +87,7 @@ test('runDockerDeploymentPathValidation always runs fresh-install and skips opti
       return {
         baselineImageRef: 'unused',
         settingsPersistence: {
-          observedLogLevel: 'info',
+          observedRequestTimeoutMs: 20000,
         },
         upgradedRuntime: {
           healthBody: {
@@ -175,7 +175,7 @@ test('runDockerDeploymentPathValidation reuses immutable image refs and writes s
         baselineImageRef: options.baselineImageRef,
         candidateImageRef: options.candidateImageRef,
         settingsPersistence: {
-          observedLogLevel: 'debug',
+          observedRequestTimeoutMs: 20000,
         },
         upgradedRuntime: {
           healthBody: {

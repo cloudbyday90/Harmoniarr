@@ -33,7 +33,7 @@ await runDirectScriptTask(import.meta, {
     const candidateSummary = candidateImageRef ?? 'local workspace image build';
     const healthSummary = upgradedRuntime.healthBody.service ?? (upgradedRuntime.healthBody.ok === true ? 'ok' : 'unknown');
     const evidenceSummary = resolvedEvidencePath ? `; evidence ${resolvedEvidencePath}` : '';
-    return `Docker upgrade smoke passed from ${baselineImageRef} to ${candidateSummary} via project ${projectName} on http://127.0.0.1:${port}/healthz (${healthSummary} upgraded runtime; persisted settings log level ${settingsPersistence.observedLogLevel}; ${upgradedRuntime.migrationCheckOutput}${evidenceSummary})`;
+    return `Docker upgrade smoke passed from ${baselineImageRef} to ${candidateSummary} via project ${projectName} on http://127.0.0.1:${port}/healthz (${healthSummary} upgraded runtime; persisted provider request timeout ${settingsPersistence.observedRequestTimeoutMs} ms; ${upgradedRuntime.migrationCheckOutput}${evidenceSummary})`;
   },
   run: async () => {
     const result = await validateDockerUpgradePath({

@@ -34,13 +34,13 @@ test('default-required settings reject a headerless browser request and save thr
     await protection.waitFor();
     assert.equal(await protection.inputValue(), 'required');
     const rowsBefore = (await getPoolFn().query('SELECT * FROM app_settings ORDER BY namespace, setting_key')).rows;
-    const refused = await page.request.put(`${baseUrl}/api/v1/settings`, { data: { system: { logLevel: 'error' } } });
+    const refused = await page.request.put(`${baseUrl}/api/v1/settings`, { data: { system: { baseUrl: 'https://refused.example' } } });
     assert.equal(refused.status(), 403);
     assert.equal((await refused.json()).error.code, 'csrf_required');
     assert.deepEqual((await getPoolFn().query('SELECT * FROM app_settings ORDER BY namespace, setting_key')).rows, rowsBefore);
 
     await page.getByRole('button', { name: 'Show advanced system controls', exact: true }).click();
-    await page.getByLabel('Log level', { exact: true }).selectOption('debug');
+    await page.getByLabel('Base URL', { exact: true }).fill('https://harmoniarr.example');
     const [saved] = await Promise.all([
       page.waitForResponse(response => (
         new URL(response.url()).pathname === '/api/v1/settings' && response.request().method() === 'PUT'
@@ -51,9 +51,9 @@ test('default-required settings reject a headerless browser request and save thr
     assert.ok((await saved.request().allHeaders())['x-csrf-token']);
     assert.equal((await saved.json()).settings.security.csrfProtectionMode, 'required');
     const persisted = await getPoolFn().query(`
-      SELECT setting_value FROM app_settings WHERE namespace = 'system' AND setting_key = 'logLevel'
+      SELECT setting_value FROM app_settings WHERE namespace = 'system' AND setting_key = 'baseUrl'
     `);
-    assert.deepEqual(persisted.rows, [{ setting_value: 'debug' }]);
+    assert.deepEqual(persisted.rows, [{ setting_value: 'https://harmoniarr.example' }]);
     assert.deepEqual(errors, []);
   }, { scenarioName: 'csrf_default_browser' });
   active.add(operation);

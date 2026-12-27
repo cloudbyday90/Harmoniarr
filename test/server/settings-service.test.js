@@ -51,7 +51,6 @@ function createBaseSettings() {
     },
     system: {
       baseUrl: '',
-      logLevel: 'info',
     },
     paths: {
       downloadMappings: [],
@@ -152,7 +151,7 @@ test('createSettingsService includes shared path validation in read and update p
     ...settings,
     system: {
       ...settings.system,
-      logLevel: 'debug',
+      baseUrl: 'https://harmoniarr.example',
     },
   };
   const loadSettingsFn = t.mock.fn(async () => {
@@ -164,7 +163,7 @@ test('createSettingsService includes shared path validation in read and update p
       checkedAt: '2026-04-30T20:00:00.000Z',
       summary: {
         status: 'healthy',
-        message: `Validated ${activeSettings.system.logLevel}`,
+        message: `Validated "${activeSettings.system.baseUrl}"`,
       },
       roots: [],
       downloadMappings: [],
@@ -191,7 +190,7 @@ test('createSettingsService includes shared path validation in read and update p
     providerCredentialsService: createNoopProviderCredentialsService(),
     slskdConfigService: {
       buildSecretMutation: () => ({
-        sanitizedPatch: { system: { logLevel: 'debug' } },
+        sanitizedPatch: { system: { baseUrl: 'https://harmoniarr.example' } },
         updatedKeys: [],
         apply: async () => {},
       }),
@@ -205,7 +204,7 @@ test('createSettingsService includes shared path validation in read and update p
 
   const readPayload = await settingsService.buildSettingsPayload();
   const updatePayload = await settingsService.updateSettings({
-    patch: { system: { logLevel: 'debug' } },
+    patch: { system: { baseUrl: 'https://harmoniarr.example' } },
     actorUserId: 'user-1',
     requestMetadata: { ipAddress: '127.0.0.1', userAgent: 'test' },
   });
@@ -217,8 +216,8 @@ test('createSettingsService includes shared path validation in read and update p
   assert.equal(deploymentSecurityService.applySettings.mock.callCount(), 3);
   assert.equal(readPayload.secretStatus.slskd.apiKeySource, 'environment');
   assert.equal(updatePayload.secretStatus.slskd.apiKeyConfigured, true);
-  assert.equal(readPayload.pathValidation.summary.message, 'Validated info');
-  assert.equal(updatePayload.pathValidation.summary.message, 'Validated debug');
+  assert.equal(readPayload.pathValidation.summary.message, 'Validated ""');
+  assert.equal(updatePayload.pathValidation.summary.message, 'Validated "https://harmoniarr.example"');
 });
 
 test('createSettingsService schedules bounded Music Queue recovery only after changed folder setup validates', async (t) => {

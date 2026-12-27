@@ -37,7 +37,7 @@ function createUpgradeEvidence() {
     schemaVersion: 1,
     validationKind: 'upgrade',
     validationResult: {
-      settingsPersistence: { observedLogLevel: 'debug' },
+      settingsPersistence: { observedRequestTimeoutMs: 20000 },
       upgradedRuntime: { healthBody: { service: 'ok' } },
     },
   };

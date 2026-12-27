@@ -137,7 +137,7 @@ test('startBackupRestoreApply acquires and releases restore lock, persists run s
         },
         settings: {
           system: {
-            logLevel: 'debug',
+            baseUrl: 'https://harmoniarr.example',
           },
         },
       },
@@ -199,7 +199,7 @@ test('startBackupRestoreApply acquires and releases restore lock, persists run s
       baseUrl: 'http://slskd:5030',
     },
     system: {
-      logLevel: 'debug',
+      baseUrl: 'https://harmoniarr.example',
     },
   });
 });
@@ -242,7 +242,7 @@ test('startBackupRestoreApply preserves a completed restore result when lock rel
       data: {
         settings: {
           system: {
-            logLevel: 'debug',
+            baseUrl: 'https://harmoniarr.example',
           },
         },
       },
@@ -352,7 +352,7 @@ test('startBackupRestoreApply marks run failed and releases lock when restore ap
       data: {
         settings: {
           system: {
-            logLevel: 'debug',
+            baseUrl: 'https://harmoniarr.example',
           },
         },
       },

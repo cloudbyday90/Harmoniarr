@@ -136,7 +136,7 @@ const settingsSaveState = computed(() => buildSettingsSaveState({
           action-style="compact"
           category="advanced"
           title="System controls"
-          subtitle="Base address and troubleshooting logging."
+          subtitle="The web address where Harmoniarr is reached."
           show-label="Show advanced system controls"
           hide-label="Hide advanced system controls"
         >
@@ -146,18 +146,6 @@ const settingsSaveState = computed(() => buildSettingsSaveState({
                 <input id="settings-base-url" class="hx-input" v-model="form.system.baseUrl" placeholder="https://harmoniarr.example" />
               </div>
               <p class="cfg-field-hint">The web address where Harmoniarr is accessible, e.g. <code>https://harmoniarr.home</code>. Used for redirect links and OAuth callbacks. Leave blank if you're only accessing it locally.</p>
-            </div>
-            <div class="cfg-group">
-              <div class="hx-field">
-                <label class="hx-field-label" for="settings-log-level">Log level</label>
-                <select id="settings-log-level" class="hx-select" v-model="form.system.logLevel">
-                  <option value="debug">debug</option>
-                  <option value="info">info</option>
-                  <option value="warn">warn</option>
-                  <option value="error">error</option>
-                </select>
-              </div>
-              <p class="cfg-field-hint"><code>info</code> is recommended for normal use. Switch to <code>debug</code> temporarily if you need to trace a problem.</p>
             </div>
         </SettingsDisclosure>
       </div>

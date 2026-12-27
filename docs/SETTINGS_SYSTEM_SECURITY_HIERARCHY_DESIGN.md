@@ -36,7 +36,7 @@ Sources were checked on 2026-07-28 against the requested June 2026 baseline.
 1. Show **Security configuration** first, derived only from saved settings.
 2. Explicitly state that the summary does not test reverse-proxy, certificate, or network reachability.
 3. Keep **Remote access protections** visible: secure cookies, HTTPS enforcement, HSTS, and CSRF mode stay together.
-4. Put Base URL and logging in **System controls**, categorized as Advanced in the interface.
+4. Put Base URL in **System controls**, categorized as Advanced in the interface.
 5. Preserve server-authoritative validation, CSRF enforcement, session handling, and the separately protected local admin-recovery flow.
 
 ## Implementation

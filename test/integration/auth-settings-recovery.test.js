@@ -160,16 +160,16 @@ suite('integration auth, settings, and recovery routes', () => {
       const settingsRead = await client.requestJson('/api/v1/settings');
       assert.equal(settingsRead.response.status, 200);
       assert.equal(settingsRead.payload.ok, true);
-      assert.equal(settingsRead.payload.settings.system.logLevel, 'info');
+      assert.equal(settingsRead.payload.settings.library.discoveryBatchSize, 5);
 
       const settingsUpdate = await client.requestJson('/api/v1/settings', {
         csrf: true,
         json: {
+          library: {
+            discoveryBatchSize: 8,
+          },
           providers: {
             requestTimeoutMs: 20000,
-          },
-          system: {
-            logLevel: 'debug',
           },
         },
         method: 'PUT',
@@ -177,16 +177,16 @@ suite('integration auth, settings, and recovery routes', () => {
 
       assert.equal(settingsUpdate.response.status, 200);
       assert.equal(settingsUpdate.payload.ok, true);
-      assert.equal(settingsUpdate.payload.settings.system.logLevel, 'debug');
+      assert.equal(settingsUpdate.payload.settings.library.discoveryBatchSize, 8);
       assert.equal(settingsUpdate.payload.settings.providers.requestTimeoutMs, 20000);
       assert.deepEqual(
         settingsUpdate.payload.updates.map((update) => `${update.namespace}.${update.settingKey}`),
-        ['providers.requestTimeoutMs', 'system.logLevel'],
+        ['library.discoveryBatchSize', 'providers.requestTimeoutMs'],
       );
 
       const persistedRead = await client.requestJson('/api/v1/settings');
       assert.equal(persistedRead.response.status, 200);
-      assert.equal(persistedRead.payload.settings.system.logLevel, 'debug');
+      assert.equal(persistedRead.payload.settings.library.discoveryBatchSize, 8);
       assert.equal(persistedRead.payload.settings.providers.requestTimeoutMs, 20000);
 
       const persistedRows = await getPoolFn().query(`
@@ -197,7 +197,7 @@ suite('integration auth, settings, and recovery routes', () => {
 
       assert.deepEqual(
         persistedRows.rows.map((row) => `${row.namespace}.${row.setting_key}`),
-        ['providers.requestTimeoutMs', 'system.logLevel'],
+        ['library.discoveryBatchSize', 'providers.requestTimeoutMs'],
       );
     }, {
       scenarioName: 'settings_read_write',
@@ -343,19 +343,19 @@ suite('integration auth, settings, and recovery routes', () => {
       await bootstrapAdminSession(client);
 
       const backedUpSettings = {
+        library: {
+          discoveryBatchSize: 8,
+        },
         providers: {
           requestTimeoutMs: 21000,
         },
-        system: {
-          logLevel: 'debug',
-        },
       };
       const mutatedSettings = {
+        library: {
+          discoveryBatchSize: 3,
+        },
         providers: {
           requestTimeoutMs: 12000,
-        },
-        system: {
-          logLevel: 'warn',
         },
       };
 
@@ -365,7 +365,7 @@ suite('integration auth, settings, and recovery routes', () => {
         method: 'PUT',
       });
       assert.equal(seedSettingsResponse.response.status, 200);
-      assert.equal(seedSettingsResponse.payload.settings.system.logLevel, 'debug');
+      assert.equal(seedSettingsResponse.payload.settings.library.discoveryBatchSize, 8);
       assert.equal(seedSettingsResponse.payload.settings.providers.requestTimeoutMs, 21000);
 
       const backupCreateResponse = await createBackupExport(client, {
@@ -410,7 +410,7 @@ suite('integration auth, settings, and recovery routes', () => {
         method: 'PUT',
       });
       assert.equal(mutateSettingsResponse.response.status, 200);
-      assert.equal(mutateSettingsResponse.payload.settings.system.logLevel, 'warn');
+      assert.equal(mutateSettingsResponse.payload.settings.library.discoveryBatchSize, 3);
       assert.equal(mutateSettingsResponse.payload.settings.providers.requestTimeoutMs, 12000);
 
       const initialPreviewResponse = await getBackupRestorePreview(client, backupArtifactId);
@@ -465,7 +465,7 @@ suite('integration auth, settings, and recovery routes', () => {
 
       const restoredSettingsResponse = await client.requestJson('/api/v1/settings');
       assert.equal(restoredSettingsResponse.response.status, 200);
-      assert.equal(restoredSettingsResponse.payload.settings.system.logLevel, 'debug');
+      assert.equal(restoredSettingsResponse.payload.settings.library.discoveryBatchSize, 8);
       assert.equal(restoredSettingsResponse.payload.settings.providers.requestTimeoutMs, 21000);
 
       const persistedRows = await getPoolFn().query(
