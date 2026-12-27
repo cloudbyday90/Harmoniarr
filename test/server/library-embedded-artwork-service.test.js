@@ -19,6 +19,7 @@ test('captureEmbeddedArtwork ingests the selected embedded cover and assigns it 
   const libraryEmbeddedArtworkService = createLibraryEmbeddedArtworkService({
     artworkAssignmentService,
     artworkIngestionService,
+    loadSettingsFn: async () => ({ artwork: { captureEmbedded: true } }),
     selectEmbeddedCover: (pictures) => pictures[1],
   });
 
@@ -78,4 +79,20 @@ test('captureEmbeddedArtwork returns null when no embedded pictures are availabl
     ownerType: 'library_file',
     sourceProvider: 'embedded',
   });
+});
+test('captureEmbeddedArtwork leaves the pictures inside audio files alone when that setting is off', async () => {
+  const libraryEmbeddedArtworkService = createLibraryEmbeddedArtworkService({
+    artworkAssignmentService: {
+      clearArtworkSource: async () => assert.fail('must keep the picture that is already saved'),
+      reconcilePreferredArtwork: async () => assert.fail('must not assign'),
+    },
+    artworkIngestionService: { ingestArtworkBuffer: async () => assert.fail('must not save') },
+    loadSettingsFn: async () => ({ artwork: { captureEmbedded: false, captureFolderArtwork: true } }),
+    selectEmbeddedCover: (pictures) => pictures[0],
+  });
+
+  assert.equal(await libraryEmbeddedArtworkService.captureEmbeddedArtwork({
+    libraryFileId: 'file-1',
+    metadata: { common: { picture: [{ data: Buffer.from('cover'), format: 'image/jpeg', type: 'Cover (front)' }] } },
+  }), null);
 });

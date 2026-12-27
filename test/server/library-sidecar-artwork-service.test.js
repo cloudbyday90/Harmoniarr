@@ -16,6 +16,7 @@ test('captureSidecarArtwork assigns preferred folder art to observed files witho
   const service = createLibrarySidecarArtworkService({
     artworkAssignmentService,
     artworkIngestionService,
+    loadSettingsFn: async () => ({ artwork: { captureFolderArtwork: true } }),
   });
 
   const result = await service.captureSidecarArtwork({
@@ -80,6 +81,7 @@ test('captureSidecarArtwork ignores unsupported sidecar names and image extensio
         throw new Error('should not ingest');
       },
     },
+    loadSettingsFn: async () => ({ artwork: { captureFolderArtwork: true } }),
   });
 
   assert.deepEqual(await service.captureSidecarArtwork({
@@ -108,4 +110,22 @@ test('captureSidecarArtwork ignores unsupported sidecar names and image extensio
     ownerType: 'library_file',
     sourceProvider: 'sidecar',
   });
+});
+test('captureSidecarArtwork leaves cover images in music folders alone when that setting is off', async () => {
+  const service = createLibrarySidecarArtworkService({
+    artworkAssignmentService: {
+      clearArtworkSource: async () => assert.fail('must keep the picture that is already saved'),
+      reconcilePreferredArtwork: async () => assert.fail('must not assign'),
+    },
+    artworkIngestionService: { ingestArtworkFile: async () => assert.fail('must not save') },
+    loadSettingsFn: async () => ({ artwork: { captureEmbedded: true, captureFolderArtwork: false } }),
+  });
+
+  assert.deepEqual(await service.captureSidecarArtwork({
+    files: [
+      { canonicalPath: '/library/A/One/cover.jpg', extension: '.jpg', fileState: 'ignored', filename: 'cover.jpg', id: 'image-1', relativePath: 'A/One/cover.jpg' },
+      { canonicalPath: '/library/A/One/01.flac', extension: '.flac', fileState: 'observed', filename: '01.flac', id: 'file-1', relativePath: 'A/One/01.flac' },
+      { canonicalPath: '/library/A/Two/01.flac', extension: '.flac', fileState: 'observed', filename: '01.flac', id: 'file-2', relativePath: 'A/Two/01.flac' },
+    ],
+  }), { assignedCount: 0, candidateCount: 0 });
 });

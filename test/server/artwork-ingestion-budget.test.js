@@ -36,8 +36,9 @@ test('one default ingestion budget covers buffers, files, embedded, sidecar and 
   try {
     const buffer = await sharp({ create: { width: 64, height: 64, channels: 3, background: 'red' } }).png().toBuffer();
     const source = join(root, 'source.png'); await writeFile(source, buffer);
-    const embedded = createLibraryEmbeddedArtworkService({ artworkIngestionService: ingestion, artworkAssignmentService, selectEmbeddedCover: pictures => pictures[0] });
-    const sidecar = createLibrarySidecarArtworkService({ artworkIngestionService: ingestion, artworkAssignmentService });
+    const loadSettingsFn = async () => ({ artwork: { captureEmbedded: true, captureFolderArtwork: true } });
+    const embedded = createLibraryEmbeddedArtworkService({ artworkIngestionService: ingestion, artworkAssignmentService, loadSettingsFn, selectEmbeddedCover: pictures => pictures[0] });
+    const sidecar = createLibrarySidecarArtworkService({ artworkIngestionService: ingestion, artworkAssignmentService, loadSettingsFn });
     const fetch = createArtworkFetchService({ artworkIngestionService: ingestion, artworkPolicyService, artworkAssignmentService,
       listArtworkAssignmentsFn: async () => [], downloadImageFn: async () => buffer,
       fanartTvClient: { fetchArtistImages: async () => [{ imageType: 'artistthumb', url: 'https://assets.fanart.tv/image.png' }] } });

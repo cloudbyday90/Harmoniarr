@@ -314,14 +314,14 @@ onBeforeUnmount(() => { quotaHistory.destroy(); });
               </div>
               <label class="cfg-check">
                 <input type="checkbox" v-model="form.artwork.captureEmbedded" />
-                <span>Pull art from inside your audio files</span>
+                <span>Save cover art from inside your audio files</span>
               </label>
-              <p class="cfg-field-hint">Extracts cover art embedded in .flac, .mp3, .m4a, and similar files.</p>
+              <p class="cfg-field-hint">Copies the covers stored inside .flac, .mp3, .m4a, and similar files. Files are checked when a library scan finds them for the first time or sees that they changed.</p>
               <label class="cfg-check">
                 <input type="checkbox" v-model="form.artwork.captureFolderArtwork" />
-                <span>Use cover images found in download folders</span>
+                <span>Save cover images from your music folders</span>
               </label>
-              <p class="cfg-field-hint">Picks up cover.jpg or folder.jpg files sitting alongside your music.</p>
+              <p class="cfg-field-hint">Copies images named front, cover, folder, or artwork that sit next to your music, on every library scan.</p>
             </div>
 
             <div class="cfg-group">

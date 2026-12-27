@@ -17,6 +17,7 @@
  */
 
 import path from 'node:path';
+import { loadSettings } from '../settings.js';
 
 const supportedImageExtensions = new Set(['.jpeg', '.jpg', '.png', '.webp']);
 const preferredBasenameOrder = ['front', 'cover', 'folder', 'artwork'];
@@ -57,9 +58,15 @@ function groupFilesByDirectory(files) {
 export function createLibrarySidecarArtworkService({
   artworkAssignmentService = null,
   artworkIngestionService = null,
+  loadSettingsFn = loadSettings,
 } = {}) {
   async function captureSidecarArtwork({ files }) {
     if (!artworkAssignmentService || !artworkIngestionService || !Array.isArray(files) || files.length === 0) {
+      return { assignedCount: 0, candidateCount: 0 };
+    }
+
+    // Turning this off stops new pictures from being saved. The ones already saved stay.
+    if (!(await loadSettingsFn()).artwork.captureFolderArtwork) {
       return { assignedCount: 0, candidateCount: 0 };
     }
 

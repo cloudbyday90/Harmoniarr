@@ -18,6 +18,7 @@
 
 import { selectCover } from 'music-metadata';
 import { createApiError } from '../auth.js';
+import { loadSettings } from '../settings.js';
 
 function normalizeSourceReference(picture) {
   if (typeof picture?.type === 'string' && picture.type.trim()) {
@@ -34,6 +35,7 @@ function normalizeSourceReference(picture) {
 export function createLibraryEmbeddedArtworkService({
   artworkAssignmentService = null,
   artworkIngestionService = null,
+  loadSettingsFn = loadSettings,
   selectEmbeddedCover = selectCover,
 } = {}) {
   async function captureEmbeddedArtwork({ libraryFileId, metadata }) {
@@ -56,6 +58,11 @@ export function createLibraryEmbeddedArtworkService({
         });
       }
 
+      return null;
+    }
+
+    // Turning this off stops new pictures from being saved. The ones already saved stay.
+    if (!(await loadSettingsFn()).artwork.captureEmbedded) {
       return null;
     }
 

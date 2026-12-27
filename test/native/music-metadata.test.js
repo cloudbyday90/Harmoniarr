@@ -30,6 +30,7 @@ test('updated metadata parser preserves production tag projections and classifie
   const embedded = createLibraryEmbeddedArtworkService({
     artworkIngestionService: { ingestArtworkBuffer: async input => { captures.push(input); return { asset: { id: randomUUID() } }; } },
     artworkAssignmentService: { assignPreferredArtwork: async input => { assignments.push(input); return { id: randomUUID() }; } },
+    loadSettingsFn: async () => ({ artwork: { captureEmbedded: true } }),
   });
   const service = createLibraryTagExtractionService({ libraryEmbeddedArtworkService: embedded,
     writeOwnedLibraryFileTagSnapshot: async input => { projections.push(input); } });
