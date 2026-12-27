@@ -28,6 +28,7 @@ import { useAlbumCovers } from '../../composables/useAlbumCovers.js';
 import { useAlbumRequestDialog } from '../../composables/useAlbumRequestDialog.js';
 import { useAlbumStatuses } from '../../composables/useAlbumStatuses.js';
 import { useArtworkGridRoving } from '../../composables/useArtworkGridRoving.js';
+import { useDiscoverArtistArtwork } from '../../composables/useDiscoverArtistArtwork.js';
 import { useGridState } from '../../composables/useGridState.js';
 import { useActivityFeed } from '../../composables/useActivityFeed.js';
 import { useMonitoredArtistSummaries } from '../../composables/useMonitoredArtistSummaries.js';
@@ -45,6 +46,7 @@ const {
   destroy: destroyArtists,
   attachVisibilityListener: attachArtistsVisibility,
 } = useMonitoredArtistSummaries({ limit: 25, pollIntervalMs: 30000, revalidateOnFocus: true });
+const { getArtistArtwork } = useDiscoverArtistArtwork({ artistSources: [artists] });
 
 const activityFeed = useActivityFeed({ limit: 10, pollIntervalMs: 30000, revalidateOnFocus: true });
 const currentUserId = sessionStore.state.user?.id ?? null;
@@ -235,6 +237,9 @@ onBeforeUnmount(() => {
             :artist="artist"
             :monitored="true"
             :to="artist.id ? buildArtistDetailLocation(artist.id, artist.name) : undefined"
+            :local-src="getArtistArtwork(artist.id)?.url ?? null"
+            :dominant-color="getArtistArtwork(artist.id)?.dominantColor ?? null"
+            :artwork-asset-id="getArtistArtwork(artist.id)?.assetId ?? null"
           />
         </li>
 

@@ -118,7 +118,7 @@ suite('Home mixed card-grid browser keyboard roving coverage', () => {
     });
   });
 
-  test('requester Home monitored-artist grid includes the Discover tail card in roving focus', {
+  test('requester Home monitored-artist grid shows artist pictures and includes the Discover tail card in roving focus', {
     timeout: integrationRuntimeConfig.scenarioTimeoutMs,
   }, async (t) => {
     if (runtimeUnavailableReason) {
@@ -145,6 +145,7 @@ suite('Home mixed card-grid browser keyboard roving coverage', () => {
       await page.getByText('Artists you\'re monitoring and music you care about.').waitFor();
       const monitoredArtistsList = page.getByRole('list', { name: 'Monitored artists' });
       await monitoredArtistsList.getByRole('link', { name: 'Find more artists' }).waitFor();
+      await monitoredArtistsList.getByRole('img', { name: 'Boards of Canada' }).waitFor({ timeout: 10_000 });
 
       await assertRovingGridMovement({
         cellSelector: requesterHomeCellSelector,
