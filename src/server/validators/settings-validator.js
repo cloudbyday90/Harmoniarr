@@ -581,6 +581,13 @@ function normalizeTemplateSetting(settingName, value) {
   return typeof value === 'string' ? value.trim() : value;
 }
 
+// Settings that earlier versions had and nothing uses any more. Backups made by those versions, and pages
+// left open during an update, still send them, so they are accepted and ignored.
+const retiredSettings = {
+  artwork: ['fanartTvEnabled', 'providerOrder'],
+  providers: ['fanartTvEnabled'],
+};
+
 export function getDefaultSettings() {
   return Object.fromEntries(
     Object.entries(settingDefinitions).map(([namespace, keys]) => [
@@ -632,6 +639,7 @@ export function normalizeSettingsPatch(input) {
     }
 
     for (const [settingKey, rawValue] of Object.entries(namespaceValue)) {
+      if (retiredSettings[namespace]?.includes(settingKey)) continue;
       const definition = settingDefinitions[namespace][settingKey];
       if (!definition) {
         throw createSettingsValidationError(`Unknown setting key: ${namespace}.${settingKey}`);
