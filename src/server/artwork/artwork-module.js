@@ -30,6 +30,7 @@ import { createArtworkIngestionService } from './artwork-ingestion-service.js';
 import { createArtworkMonitoredArtistPrefetchService } from './artwork-monitored-artist-prefetch-service.js';
 import { createArtworkPolicyService } from './artwork-policy-service.js';
 import { createArtworkQuotaService } from './artwork-quota-service.js';
+import { createArtworkSavedCoverStore } from './artwork-saved-cover-store.js';
 import { createArtworkServeService } from './artwork-serve-service.js';
 import { createArtworkSummaryService } from './artwork-summary-service.js';
 import { createCoverArtArchiveClient } from '../integrations/cover-art-archive/cover-art-archive-client.js';
@@ -145,6 +146,7 @@ export function createArtworkModule({
       artworkQuotaService: resolvedArtworkQuotaService,
       coverArtArchiveClient: resolvedCoverArtArchiveClient,
       fanartTvClient: resolvedFanartTvClient,
+      findSavedAlbumCover: createArtworkSavedCoverStore().findSavedAlbumCover,
       theAudioDbClient: resolvedTheAudioDbClient,
     });
   const resolvedArtworkMonitoredArtistPrefetchService = artworkMonitoredArtistPrefetchService

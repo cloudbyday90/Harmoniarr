@@ -316,12 +316,12 @@ onBeforeUnmount(() => { quotaHistory.destroy(); });
                 <input type="checkbox" v-model="form.artwork.captureEmbedded" />
                 <span>Save cover art from inside your audio files</span>
               </label>
-              <p class="cfg-field-hint">Copies the covers stored inside .flac, .mp3, .m4a, and similar files. Files are checked when a library scan finds them for the first time or sees that they changed.</p>
+              <p class="cfg-field-hint">Copies the covers stored inside .flac, .mp3, .m4a, and similar files, on every library scan. Albums without a cover online show these.</p>
               <label class="cfg-check">
                 <input type="checkbox" v-model="form.artwork.captureFolderArtwork" />
                 <span>Save cover images from your music folders</span>
               </label>
-              <p class="cfg-field-hint">Copies images named front, cover, folder, or artwork that sit next to your music, on every library scan.</p>
+              <p class="cfg-field-hint">Copies images named front, cover, folder, or artwork that sit next to your music, on every library scan. Albums without a cover online show these too.</p>
             </div>
 
             <div class="cfg-group">

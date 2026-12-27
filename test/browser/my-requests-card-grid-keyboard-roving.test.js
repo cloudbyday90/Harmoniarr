@@ -66,6 +66,12 @@ suite('My Requests card-grid browser keyboard roving coverage', () => {
         if (request.url().startsWith('https://coverartarchive.org/')) coverRequests.add(new URL(request.url()).pathname);
       });
       await installMediaRequestBrowserFixtures(browserContext);
+      await browserContext.route(/\/api\/v1\/artwork\/resolve-batch$/u, (route) => route.fulfill({
+        json: { resolved: { 'musicbrainz_release:mb-release-kid-a:cover_front': { assetId: null, fromLibrary: true, url: '/saved-kid-a.svg' } } },
+      }));
+      await browserContext.route('**/saved-kid-a.svg', (route) => route.fulfill({
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>', contentType: 'image/svg+xml',
+      }));
       await bootstrapAdminThroughUi(page, { baseUrl });
 
       await page.goto(`${baseUrl}/app/my-requests`, { waitUntil: 'domcontentloaded' });
@@ -87,7 +93,8 @@ suite('My Requests card-grid browser keyboard roving coverage', () => {
         const pill = requestsList.getByRole('link', { name }).getByLabel(`Status: ${status}`);
         assert.equal((await pill.textContent()).trim(), status);
       }
-      assert.ok(coverRequests.has('/release/mb-release-kid-a/front'), `Unexpected covers: ${[...coverRequests].join(', ')}`);
+      await requestsList.getByRole('link', { name: 'Kid A by Radiohead' }).locator('img[src="/saved-kid-a.svg"]').waitFor();
+      assert.ok(coverRequests.has('/release/mb-release-lp5/front'), `Unexpected covers: ${[...coverRequests].join(', ')}`);
       assert.equal([...coverRequests].some((path) => path.includes('internal-')), false);
 
       await assertRovingGridMovement({

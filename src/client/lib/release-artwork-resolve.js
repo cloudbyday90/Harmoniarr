@@ -60,11 +60,23 @@ export function buildReleaseArtworkRequests(releases) {
   return requests;
 }
 
+/** The MusicBrainz IDs a request's cover is found with. The other IDs in `existingMatch` are internal. */
+export function getRequestRelease(request) {
+  return {
+    musicbrainzReleaseId: request?.existingMatch?.musicbrainzReleaseId ?? request?.musicbrainzReleaseId ?? null,
+    releaseGroupId: request?.existingMatch?.musicbrainzReleaseGroupId ?? null,
+  };
+}
+
+/** The edition's cover, or else the album's. A cover saved from the library is only used when neither is online. */
 export function getPreferredReleaseArtwork(getResolvedArtwork, release) {
   const releaseId = release?.id ?? release?.musicbrainzReleaseId ?? null;
   const releaseGroupId = release?.releaseGroup?.id ?? release?.releaseGroupId ?? null;
 
-  return getResolvedArtwork('musicbrainz_release', releaseId, 'cover_front')
-    ?? getResolvedArtwork('musicbrainz_release_group', releaseGroupId, 'cover_front')
-    ?? null;
+  const covers = [
+    getResolvedArtwork('musicbrainz_release', releaseId, 'cover_front'),
+    getResolvedArtwork('musicbrainz_release_group', releaseGroupId, 'cover_front'),
+  ].filter((cover) => cover?.url);
+
+  return covers.find((cover) => !cover.fromLibrary) ?? covers[0] ?? null;
 }

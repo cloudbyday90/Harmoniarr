@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   buildReleaseArtworkRequests,
   getPreferredReleaseArtwork,
+  getRequestRelease,
 } from '../../src/client/lib/release-artwork-resolve.js';
 
 test('buildReleaseArtworkRequests includes release and release-group cover requests', () => {
@@ -87,4 +88,32 @@ test('getPreferredReleaseArtwork prefers release artwork and falls back to relea
     }),
     null,
   );
+});
+
+test('getPreferredReleaseArtwork prefers an online cover of the album over a saved one', () => {
+  const online = { assetId: 'online', url: '/online.jpg' };
+  const saved = { assetId: 'saved', fromLibrary: true, url: '/saved.jpg' };
+  const albumSaved = { assetId: 'album-saved', fromLibrary: true, url: '/album-saved.jpg' };
+  const none = { assetId: null, url: null };
+  const pick = (edition, album) => getPreferredReleaseArtwork(
+    (ownerType) => (ownerType === 'musicbrainz_release' ? edition : album),
+    { id: 'release-1', releaseGroupId: 'rg-1' },
+  );
+
+  // The answer for an edition without a cover is not empty, and must not hide the album's cover.
+  assert.equal(pick(none, online), online);
+  assert.equal(pick(saved, online), online);
+  assert.equal(pick(saved, albumSaved), saved);
+  assert.equal(pick(none, albumSaved), albumSaved);
+  assert.equal(pick(none, none), null);
+});
+
+test('getRequestRelease reads the MusicBrainz IDs of a request and leaves out the internal ones', () => {
+  assert.deepEqual(getRequestRelease({
+    existingMatch: { musicbrainzReleaseGroupId: 'rg-1', musicbrainzReleaseId: 'release-1', releaseGroupId: 'internal', releaseId: 'internal' },
+    musicbrainzReleaseId: 'release-asked',
+  }), { musicbrainzReleaseId: 'release-1', releaseGroupId: 'rg-1' });
+  assert.deepEqual(getRequestRelease({ existingMatch: null, musicbrainzReleaseId: 'release-asked' }),
+    { musicbrainzReleaseId: 'release-asked', releaseGroupId: null });
+  assert.deepEqual(getRequestRelease({}), { musicbrainzReleaseId: null, releaseGroupId: null });
 });

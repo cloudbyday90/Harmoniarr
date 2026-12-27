@@ -26,6 +26,7 @@ import { useGridState } from '../composables/useGridState.js';
 import { useArtworkGridRoving } from '../composables/useArtworkGridRoving.js';
 import { useMyRequestNotifications } from '../composables/useMyRequestNotifications.js';
 import { useMyRequests } from '../composables/useMyRequests.js';
+import { useRequestArtwork } from '../composables/useRequestArtwork.js';
 import { sortMyRequests } from '../lib/my-requests-presentation.js';
 import { getRequestStatusCode } from '../lib/request-status.js';
 import { sessionStore } from '../state/session.js';
@@ -33,6 +34,8 @@ import { sessionStore } from '../state/session.js';
 const viewerUserId = computed(() => sessionStore.state.user?.id ?? null);
 
 const { attachVisibilityListener: attachRequestsVisibility, destroy: destroyRequests, errorMessage, hasRequests, isLoading, loadRequests, requests } = useMyRequests({ limit: 50, pollIntervalMs: 15000, revalidateOnFocus: true });
+
+const { getRequestArtwork } = useRequestArtwork({ requests });
 
 // ── Notification feed (delegated requests + fulfillment updates) ─────────────
 
@@ -187,6 +190,9 @@ onBeforeUnmount(() => {
           <RequestCard
             :request="request"
             :viewer-user-id="viewerUserId"
+            :local-src="getRequestArtwork(request)?.url ?? null"
+            :dominant-color="getRequestArtwork(request)?.dominantColor ?? null"
+            :artwork-asset-id="getRequestArtwork(request)?.assetId ?? null"
           />
         </li>
       </ul>

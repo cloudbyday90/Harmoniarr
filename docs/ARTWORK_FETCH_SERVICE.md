@@ -186,6 +186,8 @@ Search / Browse / Library view
   │         │         ├─ Fanart.tv (artists): fallback for TheAudioDB
   │         │         │    └─ Ingest all image types → create assets + assignments
   │         │         │
+  │         │         ├─ Album covers: cover saved from the library (see "Covers Saved From the Library")
+  │         │         │
   │         │         └─ Return the resolved URL (or { url: null } if no artwork found)
   │         │
   │         └─ Client sets <img src> to the local URL via getResolved()
@@ -199,6 +201,7 @@ Search / Browse / Library view
 src/server/artwork/
   artwork-fetch-service.js       — Orchestrates external provider fetches with quota checks, per-item refresh in batch
   artwork-quota-service.js       — Daily quota tracking with in-memory cache
+  artwork-saved-cover-store.js   — Finds the cover that library scans saved for an album
   artwork-serve-service.js       — Resolves asset metadata for file serving
   artwork-policy-service.js      — Exposes dailyQuotaLimit in runtime policy
   artwork-module.js              — Wires all services, lazy client construction
@@ -284,8 +287,8 @@ This avoids requiring a local `metadata_*` row before resolving artwork — sear
 |---|---|
 | Cover Art Archive | `coverArtArchive` |
 | Fanart.tv | `fanartTv` |
-| Embedded extraction | `embedded_extract` (existing) |
-| Sidecar file | `folder_sidecar` (existing) |
+| Embedded extraction | `embedded` |
+| Sidecar file | `sidecar` |
 
 ### Settings
 
@@ -364,7 +367,14 @@ GET /api/v1/artwork/resolve?owner_type={type}&owner_id={id}&artwork_role={role}&
    c. For artists: try TheAudioDB, then Fanart.tv as fallback.
    d. If a provider returns artwork, ingest through `artwork_ingestion_service`, create assignment, increment quota, return URL (`cached: false`).
 3. If a provider fails (outage, refused key, unusable answer or image download), try the next one. A failure while saving the picture stops the lookup instead.
-4. If no provider returns artwork, return not-found. If any provider had quota exceeded, set `quotaExceeded: true`. If a provider failed, report its failure instead, so the picture is not remembered as missing.
+4. If there is still no picture for an album cover, return the cover saved from the library, if there is one (`cached: true`, `fromLibrary: true`).
+5. Otherwise return not-found. If any provider had quota exceeded, set `quotaExceeded: true`. If a provider failed, report its failure instead, so the picture is not remembered as missing.
+
+### Covers Saved From the Library
+
+Library scans save the covers inside audio files and next to them (`owner_type` `library_file`, role `front_cover`). An album without an online picture shows the one that most of its recognised songs share. A tie goes to the picture inside the files. An edition uses its own songs first, then the songs of the album's other editions. A scan only reads new and changed files, so it ends by reading one song again from each album that has pictures inside its files but no saved cover.
+
+A saved cover is looked up for each request and never assigned to the album, so the online services are still asked again on the usual schedule and their picture takes over once they have one. `getPreferredReleaseArtwork` applies the same rule in the browser: an online cover of the edition or the album wins over a saved one.
 
 ### Batch Artwork Resolution
 
@@ -495,6 +505,7 @@ Instantiated once per view. Handles:
 |---|---|---|
 | `SearchView` | After search results load | Artist thumbnails + release covers |
 | `LibraryView` | Watches `displayReleases` | Release covers (with release/release-group MBID fallback) |
+| `MyRequestsView` | Watches `requests` through `useRequestArtwork` | Release covers, once for each request and again when its status changes |
 | `ArtistDetailView` | On mount + MBID change | Hero: `artist_background` + `artist_thumbnail` via single resolve. Discography: `cover_front` via batch resolve. Related artists: `artist_thumbnail` via batch resolve |
 | `DiscoverView` | Watches `seeds`, `suggestions`, `results` | Seed chips: `artist_thumbnail` with circular 1.5rem avatar. Suggestions + search results: `artist_thumbnail` via batch resolve with `<img>` / avatar fallback |
 
@@ -612,8 +623,8 @@ The order is fixed and is not a setting.
 
 | Owner Type | Primary | Fallback |
 |---|---|---|
-| `musicbrainz_release` | CAA | — |
-| `musicbrainz_release_group` | CAA | Fanart.tv `albumcover` |
+| `musicbrainz_release` | CAA | Cover saved from the library |
+| `musicbrainz_release_group` | CAA | Fanart.tv `albumcover`, then the cover saved from the library |
 | `musicbrainz_artist` | TheAudioDB | Fanart.tv |
 
 ### When to Fetch

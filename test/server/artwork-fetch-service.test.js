@@ -329,6 +329,7 @@ function createFallbackFixture({ ingestArtworkBuffer, ...services }) {
     artworkIngestionService: { ingestArtworkBuffer: ingestArtworkBuffer ?? (async () => ({ asset: { id: 'asset-1' } })) },
     artworkAssignmentService: { assignPreferredArtwork: async () => ({}) },
     listArtworkAssignmentsFn: async () => [],
+    findSavedAlbumCover: services.findSavedAlbumCover,
     downloadImageFn: services.downloadImageFn ?? (async () => Buffer.from([0xFF])),
     ...Object.fromEntries(['coverArtArchiveClient', 'fanartTvClient', 'theAudioDbClient']
       .filter((name) => services[name]).map((name) => [name, track(name, services[name])])),
@@ -386,6 +387,35 @@ test('a failed picture service is still reported when no other service has the p
     // Remembering this as "no picture" would hide the artist's picture for hours after the service is back.
     assert.deepEqual(recordedFailures, []);
   }
+});
+
+test('an album shows its saved cover when the picture services fail', async () => {
+  const askedFor = [];
+  const { recordedFailures, service } = createFallbackFixture({
+    coverArtArchiveClient: { fetchFrontImage: failing('coverartarchive_unavailable') },
+    findSavedAlbumCover: async ({ ownerId, ownerType }) => {
+      askedFor.push([ownerType, ownerId]);
+      return ownerId === albumRequest.ownerId ? { artworkAssetId: 'saved-1', sourceProvider: 'embedded' } : null;
+    },
+  });
+
+  assert.deepEqual(await service.resolveArtwork(albumRequest), {
+    assetId: 'saved-1', cached: true, dominantColor: null, fromLibrary: true, sourceProvider: 'embedded',
+    url: '/api/v1/artwork/assets/saved-1/file',
+  });
+  assert.deepEqual(askedFor, [['musicbrainz_release_group', 'album-1']]);
+  assert.deepEqual(recordedFailures, []);
+  await assert.rejects(service.resolveArtwork({ ...albumRequest, ownerId: 'album-2' }), { code: 'coverartarchive_unavailable' });
+});
+
+test('only an album cover is looked for among the saved covers', async () => {
+  const { service } = createFallbackFixture({
+    theAudioDbClient: { fetchArtistImages: () => [] },
+    findSavedAlbumCover: async () => { throw new Error('should not be asked'); },
+  });
+
+  assert.equal((await service.resolveArtwork(artistRequest)).url, null);
+  assert.equal((await service.resolveArtwork({ ...albumRequest, artworkRole: 'back_cover' })).url, null);
 });
 
 test('a failure while saving a picture stops the lookup instead of asking the next service', async () => {

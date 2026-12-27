@@ -21,6 +21,7 @@ import { computed, toRef, useTemplateRef } from 'vue';
 import ArtworkImage from '../ArtworkImage.vue';
 import RequestStatusPill from './RequestStatusPill.vue';
 import { useArtworkColor } from '../../composables/useArtworkColor.js';
+import { getRequestRelease } from '../../lib/release-artwork-resolve.js';
 import { describeRequestStatus, getComingSoonLabel, isComingSoon } from '../../lib/request-status.js';
 import {
   formatRequestDate,
@@ -77,6 +78,11 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  /** Local artwork URL from server-side resolve (preferred over CAA direct). */
+  localSrc: {
+    type: String,
+    default: null,
+  },
 });
 
 /** Displayed release title with safe fallback. */
@@ -95,10 +101,8 @@ const artistName = computed(() => {
     || 'Unknown artist';
 });
 
-/** MusicBrainz release ID for the cover. The other matched IDs are internal and have no cover. */
-const artworkMbid = computed(() => props.request.existingMatch?.musicbrainzReleaseId
-  || props.request.musicbrainzReleaseId
-  || undefined);
+/** MusicBrainz release ID for the cover. */
+const artworkMbid = computed(() => getRequestRelease(props.request).musicbrainzReleaseId || undefined);
 
 const requestStatus = computed(() => describeRequestStatus(props.request));
 
@@ -172,6 +176,7 @@ const comingSoonLabel = computed(() => getComingSoonLabel(props.request));
           ref="artworkImageComp"
           :mbid="artworkMbid"
           :alt="releaseTitle"
+          :local-src="localSrc"
         />
       </div>
 

@@ -22,6 +22,7 @@ test('library media request store joins matched artists through release groups',
         matched_artist_name: 'Autechre',
         matched_metadata_release_group_id: 'group-1',
         matched_metadata_release_id: 'release-1',
+        matched_musicbrainz_release_group_id: 'album-mbid',
         matched_release_group_id: 'group-1',
         matched_release_group_title: 'Amber',
         matched_release_title: 'Amber',
@@ -70,6 +71,7 @@ test('library media request store joins matched artists through release groups',
   assert.doesNotMatch(query.mock.calls[1].arguments[0], /matched_releases\.metadata_artist_id/);
   assert.deepEqual(query.mock.calls[1].arguments[1], ['request-1']);
   assert.equal(mediaRequest.existingMatch.artistName, 'Autechre');
+  assert.equal(mediaRequest.existingMatch.musicbrainzReleaseGroupId, 'album-mbid');
   assert.equal(mediaRequest.existingMatch.releaseId, 'release-1');
 });
 

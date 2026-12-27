@@ -297,6 +297,7 @@ useArtworkGridRoving(() => albumGrid.value, {
     <ConfirmRequestModal
       v-model:requested-for-user-id="requestedForUserId"
       v-bind="requestDialogProps"
+      :artwork-url="getAlbumArtwork(requestDialogProps.release)?.url ?? null"
       @confirm="confirmRequest"
       @close="closeRequestDialog"
     />
@@ -317,6 +318,7 @@ useArtworkGridRoving(() => albumGrid.value, {
       open
       :release-group-mbid="detailAlbum.releaseGroupId"
       :album-status="statusOf(detailAlbum)"
+      :artwork-url="getAlbumArtwork(detailAlbum)?.url ?? null"
       :release-title="detailAlbum.title"
       :artist-name="getReleaseArtistName(detailAlbum)"
       :release-year="getReleaseYear(detailAlbum)"

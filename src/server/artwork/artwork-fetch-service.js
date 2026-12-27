@@ -59,6 +59,16 @@ function buildResult(asset, sourceProvider) {
   };
 }
 
+function buildStoredResult({ artworkAssetId, sourceProvider }) {
+  return {
+    assetId: artworkAssetId,
+    cached: true,
+    dominantColor: null,
+    sourceProvider,
+    url: `/api/v1/artwork/assets/${artworkAssetId}/file`,
+  };
+}
+
 const emptyResult = { url: null, assetId: null, cached: false, sourceProvider: null, quotaExceeded: false };
 const backoffResult = {
   url: null,
@@ -91,6 +101,7 @@ export function createArtworkFetchService({
   coverArtArchiveClient = null,
   fanartTvClient = null,
   theAudioDbClient = null,
+  findSavedAlbumCover = async () => null,
   listArtworkAssignmentsFn = listArtworkAssignments,
   downloadImageFn = createArtworkImageDownloadService().downloadImageBuffer,
   artworkFetchAdmission = createArtworkFetchAdmission(),
@@ -276,9 +287,8 @@ export function createArtworkFetchService({
     return buildResult(asset, 'theAudioDb');
   }
 
-  async function resolveAdmittedArtwork({ ownerType, ownerId, artworkRole = 'cover_front', refresh = false }) {
+  async function resolveOnlineArtwork({ ownerType, ownerId, artworkRole = 'cover_front', refresh = false }) {
     const policy = await artworkPolicyService.getArtworkRuntimePolicy();
-    if (!policy.fetch.enabled) return { ...emptyResult };
 
     if (!refresh) {
       const assignments = await listArtworkAssignmentsFn({ ownerType, ownerId });
@@ -286,15 +296,13 @@ export function createArtworkFetchService({
 
       if (preferred) {
         await resolvedArtworkFetchBackoffService.clearFailure({ artworkRole, ownerId, ownerType });
-        return {
-          assetId: preferred.artworkAssetId,
-          cached: true,
-          dominantColor: null,
-          sourceProvider: preferred.sourceProvider,
-          url: `/api/v1/artwork/assets/${preferred.artworkAssetId}/file`,
-        };
+        return buildStoredResult(preferred);
       }
+    }
 
+    if (!policy.fetch.enabled) return { ...emptyResult };
+
+    if (!refresh) {
       const retryState = await resolvedArtworkFetchBackoffService.shouldBackoff({ artworkRole, ownerId, ownerType });
       if (retryState.active) {
         return {
@@ -345,7 +353,7 @@ export function createArtworkFetchService({
     }
 
     // A service that failed may still have the picture, so do not remember this as "no picture".
-    if (firstFailure) throw firstFailure.cause;
+    if (firstFailure) throw firstFailure;
 
     if (!refresh && attemptedFetch && !anyQuotaExceeded) {
       const failureState = await resolvedArtworkFetchBackoffService.recordFailure({
@@ -362,6 +370,26 @@ export function createArtworkFetchService({
     }
 
     return anyQuotaExceeded ? { ...quotaExceededResult } : { ...emptyResult };
+  }
+
+  async function resolveSavedCover({ artworkRole, ownerId, ownerType }) {
+    if (artworkRole !== 'cover_front') return null;
+    const saved = await findSavedAlbumCover({ ownerId, ownerType });
+    return saved ? { ...buildStoredResult(saved), fromLibrary: true } : null;
+  }
+
+  /** Online pictures come first. An album without one shows the cover that a library scan saved from its songs. */
+  async function resolveAdmittedArtwork(request) {
+    let online;
+    try {
+      online = await resolveOnlineArtwork(request);
+    } catch (error) {
+      if (!(error instanceof PictureServiceFailure)) throw error;
+      const saved = await resolveSavedCover(request);
+      if (!saved) throw error.cause;
+      return saved;
+    }
+    return online.url ? online : await resolveSavedCover(request) ?? online;
   }
 
   async function resolveArtwork(input) {

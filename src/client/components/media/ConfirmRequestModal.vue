@@ -50,6 +50,11 @@ const props = defineProps({
     type: Object,
     default: null,
   },
+  /** Local artwork URL from server-side resolve (preferred over CAA direct). */
+  artworkUrl: {
+    type: String,
+    default: null,
+  },
   /** Whether the request submission is in progress. */
   loading: {
     type: Boolean,
@@ -278,6 +283,7 @@ function handleConfirm() {
               :mbid="releaseMbid || releaseGroupMbid || undefined"
               :mbid-type="releaseMbid ? 'release' : 'release-group'"
               :alt="releaseTitle || 'Release artwork'"
+              :local-src="artworkUrl"
             />
           </div>
           <div class="crm-release-info">

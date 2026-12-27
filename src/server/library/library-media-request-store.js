@@ -60,6 +60,7 @@ function mapMediaRequestRow(row) {
     existingMatch: matchedReleaseId || matchedReleaseGroupId
       ? {
           artistName: row.matched_artist_name ?? null,
+          musicbrainzReleaseGroupId: row.matched_musicbrainz_release_group_id ?? null,
           musicbrainzReleaseId: row.matched_musicbrainz_release_id ?? null,
           releaseGroupId: matchedReleaseGroupId,
           releaseGroupTitle: row.matched_release_group_title ?? null,

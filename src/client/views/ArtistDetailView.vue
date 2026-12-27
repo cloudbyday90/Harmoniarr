@@ -1137,6 +1137,7 @@ watch(projection, () => {
     <ConfirmRequestModal
       v-model:requested-for-user-id="requestedForUserId"
       v-bind="requestDialogProps"
+      :artwork-url="getReleaseArtwork(requestDialogProps.release?.musicbrainzReleaseGroupId)?.url ?? null"
       @confirm="confirmRequest"
       @close="closeRequestDialog"
     />
