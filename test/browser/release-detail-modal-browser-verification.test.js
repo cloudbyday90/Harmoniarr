@@ -254,6 +254,60 @@ suite('Release Detail modal browser verification', () => {
     });
   });
 
+  test('repairing a track leaves focus where the person put it and moves it only when the used button is gone', {
+    timeout: integrationRuntimeConfig.scenarioTimeoutMs,
+  }, async (t) => {
+    if (runtimeUnavailableReason) {
+      t.skip(runtimeUnavailableReason);
+      return;
+    }
+
+    await browserRuntime.runScenario(async ({ baseUrl, browserContext, page }) => {
+      const pageErrors = [];
+      page.on('pageerror', (error) => {
+        pageErrors.push(error.message);
+      });
+
+      await installMetadataBrowserFixtures(browserContext);
+      await bootstrapAdminThroughUi(page, { baseUrl });
+      await markBoardsOfCanadaAddedInMetadataBrowserFixture(page);
+      await markBoardsTrackOverrideReviewNeededInMetadataBrowserFixture(page);
+      // Let every task and frame queued by the repair finish, so a delayed focus change cannot hide.
+      const settle = () => page.evaluate(() => new Promise((resolve) => {
+        globalThis.setTimeout(() => globalThis.requestAnimationFrame(() => globalThis.setTimeout(resolve, 0)), 0);
+      }));
+
+      for (const usesKeyboard of [false, true]) {
+        await page.goto(`${baseUrl}/app/artists/mb-artist-boards`, { waitUntil: 'domcontentloaded' });
+        const { dialog } = await openMusicHasTheRightToChildrenDialog({ baseUrl, page, pageErrors });
+        const keepButton = dialog.getByRole('button', { name: 'Keep this track for Roygbiv' });
+        const picker = dialog.getByRole('combobox', { name: 'Preview an edition', exact: true });
+        await keepButton.waitFor();
+
+        if (usesKeyboard) {
+          await keepButton.focus();
+          await page.keyboard.press('Enter');
+        } else {
+          await picker.focus();
+          await keepButton.click();
+        }
+        await keepButton.waitFor({ state: 'detached' });
+        await settle();
+
+        if (usesKeyboard) {
+          await assertLocatorFocused(dialog.getByRole('button', { name: 'Close', exact: true }), 'Focus should move to Close when the used button is gone');
+        } else {
+          await assertLocatorFocused(picker, 'Repairing a track should not take focus from the edition selector');
+          await assertVisibleFocusOutline(picker, 'Edition preview selector should keep its visible focus ring');
+        }
+      }
+
+      assert.deepEqual(pageErrors, []);
+      await page.goto('about:blank', { waitUntil: 'load' });
+    }, {
+      scenarioName: 'release_detail_modal_repair_focus_browser_verification',
+    });
+  });
   test('Release Detail saves a manually selected edition without changing the global default', {
     timeout: integrationRuntimeConfig.scenarioTimeoutMs,
   }, async (t) => {

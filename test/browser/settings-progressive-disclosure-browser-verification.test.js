@@ -121,7 +121,10 @@ suite('Settings progressive disclosure browser verification', () => {
 
       await page.goto(`${baseUrl}/app/settings`, { waitUntil: 'domcontentloaded' });
       await page.getByRole('heading', { name: 'Setup readiness' }).waitFor();
-      await page.getByText('Connect Soulseek', { exact: true }).waitFor();
+      // Both places name the step once the saved settings arrive; before that only one of them may.
+      await page.getByRole('region', { name: 'Connect Soulseek', exact: true }).waitFor();
+      await page.getByRole('list', { name: 'Required setup tasks' })
+        .getByRole('heading', { name: 'Connect Soulseek', exact: true }).waitFor();
       await page.getByText('Setup needed', { exact: true }).waitFor();
       await page.getByRole('link', { name: 'Finish managed setup' }).waitFor();
       assert.equal(await page.getByText('Choose library behavior', { exact: true }).isVisible(), false);

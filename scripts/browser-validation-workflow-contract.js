@@ -8,7 +8,8 @@
 
 const requiredWorkflowFragments = [
   'permissions:\n  contents: read',
-  'timeout-minutes: 20',
+  // The suite alone took up to 20 minutes on hosted runners, and one Chromium install took 7.
+  'timeout-minutes: 35',
   'actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd',
   'uses: ./.github/actions/setup-project-npm',
   'npx playwright install --with-deps chromium',

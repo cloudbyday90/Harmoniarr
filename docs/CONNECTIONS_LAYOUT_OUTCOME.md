@@ -122,3 +122,15 @@ follow-up implements unique matching for/id values and verifies names and label
 activation while preserving write-only secrets and current commands. The
 mobile-navigation edge finding and deferred manual AT/device acceptance remain
 separate follow-up scope.
+
+## Update, December 30, 2026: the Apple private key field
+
+Every browser run on GitHub in December that printed a summary failed with "Save
+bar must not cover keyboard target 30". With the fonts on those runners, the taller
+bar after a failed save covered the last 12px of the Apple private key field. The
+walkthrough above used other fonts and never reached that position.
+
+The page now reserves more scroll space while a text area has focus. The original
+check passes unchanged with the same fonts. A new check places the field partly
+under the bar and reaches it with Tab and Shift+Tab, so it does not depend on fonts;
+it fails without the fix.

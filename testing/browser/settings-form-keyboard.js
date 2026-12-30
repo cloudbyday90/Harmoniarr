@@ -37,3 +37,20 @@ export async function traverseSettingsForm(page, { backwards = false } = {}) {
   assert.ok(checked > 5 && checked < 180, 'Traversal must inspect controls and leave the form');
   return checked;
 }
+
+/** Reach a text area natively while the save bar covers its lower part, whatever the fonts make of the page. */
+export async function tabIntoCoveredTextArea(page, { backwards = false } = {}) {
+  const form = page.locator('.cfg-page form');
+  const overlap = () => form.evaluate(node => Math.max(0, node.querySelector('textarea:not([disabled])').getBoundingClientRect().bottom
+    - node.querySelector('.settings-save-bar').getBoundingClientRect().top));
+  await form.evaluate((node, reverse) => {
+    const area = node.querySelector('textarea:not([disabled])'), main = node.closest('.hx-main');
+    const controls = [...node.querySelectorAll('input:not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),a[href]')];
+    controls[controls.indexOf(area) + (reverse ? 1 : -1)].focus({ preventScroll: true });
+    main.scrollTop += area.getBoundingClientRect().top + 40 - node.querySelector('.settings-save-bar').getBoundingClientRect().top;
+  }, backwards);
+  assert.ok(await overlap() > 20, 'The save bar must cover part of the text area before it is reached');
+  await page.keyboard.press(backwards ? 'Shift+Tab' : 'Tab');
+  assert.equal(await form.evaluate(node => node.querySelector('textarea:not([disabled])') === node.ownerDocument.activeElement), true, 'The text area must be the next keyboard target');
+  assert.equal(await overlap(), 0, `Save bar must not cover the text area after ${backwards ? 'Shift+Tab' : 'Tab'}`);
+}

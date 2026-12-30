@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { inspectSettingsForm, traverseSettingsForm } from './settings-form-keyboard.js';
+import { inspectSettingsForm, tabIntoCoveredTextArea, traverseSettingsForm } from './settings-form-keyboard.js';
 
 export async function runConnectionsLayoutScenario({ page, browserContext, baseUrl, evidenceDir, nativeZoom = false }) {
   const scenes = [], screenshots = [], errors = [], controlledSaves = [];
@@ -56,6 +56,7 @@ export async function runConnectionsLayoutScenario({ page, browserContext, baseU
       await page.locator('.settings-save-bar__outcome').filter({ hasText: 'Settings could not be saved' }).waitFor(); await frame();
       const wrapped = await inspectSettingsForm(page); assert.equal(wrapped.position, 'sticky'); assert.equal(wrapped.reservation, Math.ceil(wrapped.barHeight));
       scenes.push({ label: 'wrapped-failure', geometry: wrapped, forward: await traverseSettingsForm(page), reverse: await traverseSettingsForm(page, { backwards: true }) });
+      await tabIntoCoveredTextArea(page); await tabIntoCoveredTextArea(page, { backwards: true });
       const enlarged = await page.addStyleTag({ content: '.settings-save-bar__outcome p { font-size: 64px !important; line-height: 1.8 !important; }' }); await frame();
       const tall = await inspectSettingsForm(page); assert.equal(tall.overflowFlow, true); assert.equal(tall.position, 'static'); assert.equal(tall.reservation, 0);
       scenes.push({ label: 'enlarged-feedback', geometry: tall, forward: await traverseSettingsForm(page), reverse: await traverseSettingsForm(page, { backwards: true }) });

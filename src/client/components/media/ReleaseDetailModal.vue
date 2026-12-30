@@ -361,9 +361,10 @@ watch(showTrackOverrideReviewNote, async (hasReview, hadReview) => {
   }
 
   await nextTick();
-  globalThis.setTimeout(() => {
+  // Only when the repaired control took focus with it; someone already elsewhere stays there.
+  if (globalThis.document.activeElement === globalThis.document.body) {
     closeButtonRef.value?.focus({ preventScroll: true });
-  }, 0);
+  }
 });
 
 // ── Modal lifecycle ───────────────────────────────────────────────────────────

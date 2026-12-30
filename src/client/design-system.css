@@ -609,6 +609,11 @@ body,
 
 .hx-main:has(.settings-save-bar) { --hx-settings-scroll-gap: var(--hx-space-4); }
 
+/* A focused text area is scrolled only as far as its cursor line; keep the rest of it above the sticky bar. */
+@media (min-width: 641px) and (min-height: 601px) {
+  .hx-main:has(.settings-save-bar):has(textarea:focus) { --hx-settings-scroll-gap: calc(var(--hx-space-4) + 6rem); }
+}
+
 .hx-page {
   max-width: 1480px;
   margin: 0 auto;

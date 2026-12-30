@@ -39,3 +39,10 @@ Finish focused review before a frozen complete fast gate. Rebuild the preserved
 walkthrough and compare packaged identity before retaining unchanged native proof.
 Manual AT/device work remains deferred. Main only; commit/push all without release,
 Git tag, PR merge or additional deployed service.
+
+## Text areas, December 30, 2026
+
+A browser scrolls a focused text area only until its cursor line is visible, so
+the bar could still cover the lower part. While a text area has focus, the page
+reserves 6rem more scroll space, in CSS and only where the bar is sticky. There is
+still no focus handler or scripted scrolling.
