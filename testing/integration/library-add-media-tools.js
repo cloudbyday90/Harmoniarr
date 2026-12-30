@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { mkdir } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { verifyLibraryAddMediaTooling } from './library-add-media-tooling.js';
+import { mediaContainerUserArguments } from './media-container-user.js';
 
 const executeFile = promisify(execFile);
 export const libraryAddRuntimePath = (value) => process.platform === 'win32' ? value.replace(/^[a-z]:/iu, '').replaceAll('\\', '/') : value;
@@ -27,7 +28,7 @@ export function createLibraryAddMediaFixture({ getFixtureRoot, isToolingReady = 
     if (inspectionExecutor && binary === 'ffprobe') return inspectionExecutor.run(binary, args, { readonly });
     if (!mediaImage) return executeFile(binary, args, { timeout: 20_000, maxBuffer: 2 * 1024 * 1024 });
     const mappedArgs = args.map((value) => typeof value === 'string' && isAbsolute(value) ? mountedPath(value) : value);
-    return executeFile('docker', ['run', '--rm', '--network', 'none', '--entrypoint', binary, '--mount',
+    return executeFile('docker', ['run', '--rm', '--network', 'none', ...mediaContainerUserArguments(), '--entrypoint', binary, '--mount',
       `type=bind,source=${resolve(getFixtureRoot())},target=/fixtures${readonly ? ',readonly' : ''}`, mediaImage, ...mappedArgs],
     { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
   }

@@ -16,7 +16,7 @@ const env = { HARMONIARR_INTEGRATION_MEDIA_IMAGE: image, DOCKER_HOST: 'unix:///v
 const summary = () => ({ type: 'test:summary', data: { success: true,
   counts: { tests: 6, passed: 6, failed: 0, cancelled: 0, skipped: 0, todo: 0, suites: 1 } } });
 function records() {
-  return [[1, 4], [0, 0], [0, 0], [0, 0], [3, 11], [4, 12]].map(([generations, inspections]) => ({
+  return [[1, 4], [0, 0], [0, 0], [0, 0], [3, 11], [4, 11]].map(([generations, inspections]) => ({
     mode: 'owned-api', generations, inspections, ownerCleanupSafe: true,
     transport: { version: 2, clipped: false, phases: mediaTransportPhases.map(phase => {
       const count = !inspections || phase === 'reader_context' ? 0
@@ -50,7 +50,7 @@ test('fragmented native events require full current inspection/lifecycle work an
     for (let index = 0; index < line.length; index += 37) evidence.observe(stdout(line.slice(index, index + 37)));
   }
   evidence.observe(summary());
-  assert.deepEqual(evidence.finish(), { tests: 6, skipped: 0, generations: 8, inspections: 27,
+  assert.deepEqual(evidence.finish(), { tests: 6, skipped: 0, generations: 8, inspections: 26,
     ownersCreated: 3, ownersRemoved: 3, ownerCleanupSafe: true });
 });
 

@@ -129,3 +129,16 @@ Then review a manually dispatched Ubuntu lane result. See the separate
 The subsequent [PostgreSQL cleanup outcome](POSTGRES_RUNTIME_CLEANUP_OUTCOME.md)
 completes server-stop failure propagation with separate native ownership proof.
 Its strict temporary-database release follow-up remains a separate boundary.
+
+## Update, December 30, 2026: no root by default
+
+Both test images now start as a normal user, which the Trivy scan requires. On
+Linux the media containers run as the person who runs the tests, because a bind
+mount keeps its owner. To run the lane itself inside the image, as in the replay
+above, start it with `--user 0:0` or the Docker socket's group.
+
+The lane now expects 26 inspections instead of 27. Since the shared music folder
+(`29570b9`), an occupied destination stops an add before its second inspection.
+Nobody had run the lane since, so it refused every run. Measured on both sides of
+that commit: 12 inspections in the last case before it, 11 after. The lane then
+passed as a normal user and as root on Docker Engine 29.10.2.

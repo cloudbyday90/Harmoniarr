@@ -11,4 +11,6 @@ COPY src/shared ./src/shared
 COPY testing ./testing
 COPY test/integration/missing-music-add-to-library.test.js ./test/integration/missing-music-add-to-library.test.js
 COPY scripts/validate-linux-canonical-media.js ./scripts/validate-linux-canonical-media.js
+# The validation lane itself needs a Docker socket: start it with --user 0:0 or the socket's group.
+USER node
 ENTRYPOINT ["node", "scripts/validate-linux-canonical-media.js"]

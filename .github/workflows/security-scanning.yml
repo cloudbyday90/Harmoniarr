@@ -36,6 +36,7 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version-file: '.nvmrc'
+          package-manager-cache: false
       - name: Validate Compose image pin policy
         run: node scripts/check-compose-image-tags.js
 
@@ -67,8 +68,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
+        id: checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
       - name: Run Trivy config scan
+        id: config
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: 'config'
@@ -78,13 +81,10 @@ jobs:
           exit-code: '1'
           severity: 'HIGH,CRITICAL'
           limit-severities-for-sarif: true
-      - name: Upload Trivy config scan results
-        if: always()
-        uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d # v4.38.3
-        with:
-          sarif_file: 'trivy-config.sarif'
-          category: 'trivy-config'
+      # Neither findings nor a failed setup in the config scan may stop the secret scan.
       - name: Run Trivy secret scan
+        id: secret
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
           scan-type: 'fs'
@@ -94,9 +94,27 @@ jobs:
           format: 'sarif'
           output: 'trivy-secret.sarif'
           exit-code: '1'
-          skip-setup-trivy: true
+      - name: Set up Node
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - name: Verify Trivy evidence
+        id: evidence
+        if: ${{ !cancelled() }}
+        run: node scripts/verify-trivy-evidence.js trivy-config.sarif trivy-secret.sarif
+        env:
+          TRIVY_CONFIG_OUTCOME: ${{ steps.config.outcome }}
+          TRIVY_SECRET_OUTCOME: ${{ steps.secret.outcome }}
+      - name: Upload Trivy config scan results
+        if: ${{ !cancelled() && steps.evidence.outputs.config-report == 'valid' }}
+        uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d # v4.38.3
+        with:
+          sarif_file: 'trivy-config.sarif'
+          category: 'trivy-config'
       - name: Upload Trivy secret scan results
-        if: always()
+        if: ${{ !cancelled() && steps.evidence.outputs.secret-report == 'valid' }}
         uses: github/codeql-action/upload-sarif@24c54180a607b1449ed407dd24f251e4e9147c8d # v4.38.3
         with:
           sarif_file: 'trivy-secret.sarif'

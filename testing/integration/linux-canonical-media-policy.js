@@ -24,7 +24,8 @@ export function resolveLinuxCanonicalMediaEnvironment({ env, platform, nodeVersi
 
 /** Bounded native events; no private test output is forwarded into the public result. */
 export function createLinuxCanonicalMediaEvidence() {
-  const expected = [[1, 4], [0, 0], [0, 0], [0, 0], [3, 11], [4, 12]];
+  // Generated files and media inspections per case. An occupied destination stops the add before a second inspection.
+  const expected = [[1, 4], [0, 0], [0, 0], [0, 0], [3, 11], [4, 11]];
   let records = 0; let summary; let summaries = 0; let tail = ''; let bytes = 0; let failed = false;
   function line(value) {
     if (!value.startsWith('Library-add media: ')) return;
@@ -71,7 +72,7 @@ export function createLinuxCanonicalMediaEvidence() {
     if (failed || summaries !== 1 || summary?.success !== true || records !== 6 || counts?.tests !== 6
       || counts.passed !== 6 || counts.suites !== 1 || counts.failed !== 0 || counts.cancelled !== 0
       || counts.skipped !== 0 || counts.todo !== 0) throw linuxCanonicalMediaError();
-    return { tests: 6, skipped: 0, generations: 8, inspections: 27, ownersCreated: 3, ownersRemoved: 3, ownerCleanupSafe: true };
+    return { tests: 6, skipped: 0, generations: 8, inspections: 26, ownersCreated: 3, ownersRemoved: 3, ownerCleanupSafe: true };
   }
   return Object.freeze({ observe, finish });
 }

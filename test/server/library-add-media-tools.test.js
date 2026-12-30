@@ -11,6 +11,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
 import { createLibraryAddMediaFixture } from '../../testing/integration/library-add-media-tools.js';
+import { mediaContainerUserArguments } from '../../testing/integration/media-container-user.js';
+import { createOwnedMediaDockerTransport } from '../../testing/integration/owned-media-docker-transport.js';
 
 const executeFile = promisify(execFile);
 
@@ -63,4 +65,19 @@ test('Docker fixture paths outside the scenario are refused before native dispat
   const media = createLibraryAddMediaFixture({ getFixtureRoot: () => root, mediaImage: 'must-not-start' });
   await assert.rejects(media.mediaCommand('ffprobe', [join(root, '..', 'outside.wav')]),
     error => error.code === 'ERR_ASSERTION' && error.message.includes('test-owned workspace'));
+});
+
+test('media containers on Linux run as the person who owns the fixture files', async () => {
+  const ids = { getuid: () => 1001, getgid: () => 127 };
+  assert.deepEqual(mediaContainerUserArguments({ platform: 'linux', ...ids }), ['--user', '1001:127']);
+  for (const platform of ['win32', 'darwin']) assert.deepEqual(mediaContainerUserArguments({ platform, ...ids }), [], 'Docker Desktop maps file owners itself');
+
+  let created;
+  const transport = createOwnedMediaDockerTransport({ image: 'controlled', root: '/controlled', executeFileFn: async (_binary, args) => {
+    if (args[0] === 'create') { created = args; return { stdout: 'refused' }; }
+    return { stdout: `sha256:${'a'.repeat(64)}` };
+  } });
+  await assert.rejects(transport.start(), { code: 'fixture_media_owner_unknown' });
+  const user = created.indexOf('--user');
+  assert.deepEqual(user === -1 ? [] : created.slice(user, user + 2), mediaContainerUserArguments());
 });

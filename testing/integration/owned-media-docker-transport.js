@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
+import { mediaContainerUserArguments } from './media-container-user.js';
 import { mediaExecutorError } from './owned-media-inspection-policy.js';
 import { disabledMediaTransportObserver } from './media-transport-phase-observer.js';
 import { createMediaDockerInspectionReader } from './media-docker-inspection-reader.js';
@@ -55,7 +56,7 @@ export function createOwnedMediaDockerTransport({ image, root, executeFileFn = e
       if (!imagePattern.test(imageId)) throw mediaExecutorError('fixture_media_image_refused');
       creationAdmitted = true;
       const reply = await invoke('owner_create', ['create', '--network', 'none', '--read-only', '--no-healthcheck', '--cap-drop', 'ALL',
-        '--security-opt', 'no-new-privileges', '--restart', 'no', '--label', `${label}=${token}`,
+        '--security-opt', 'no-new-privileges', '--restart', 'no', ...mediaContainerUserArguments(), '--label', `${label}=${token}`,
         '--entrypoint', 'sleep', '--mount', `type=bind,source=${root},target=/fixtures,readonly,bind-recursive=disabled`, imageId, 'infinity']);
       const acknowledged = reply.stdout.trim();
       if (!idPattern.test(acknowledged)) throw mediaExecutorError('fixture_media_owner_unknown');

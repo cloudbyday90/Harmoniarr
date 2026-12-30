@@ -1,5 +1,12 @@
 # Transitive Glob Deprecation Assessment
 
+**Resolved on December 30, 2026.** Testcontainers 12.2.3 no longer uses Archiver,
+so the whole chain below is gone and the `archiver-utils` override was removed, as
+recommended in step 3. `package.json` now requires at least that version. The same
+update clears the advisories reported for `cross-spawn`, `glob` and `minimatch`:
+OSV-Scanner finds no issues in the 482 locked packages. The rest of this document
+records the earlier decision.
+
 ## Finding
 
 The local walkthrough image build emits a deprecation warning for
