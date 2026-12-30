@@ -7,12 +7,13 @@
  */
 
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 import {
   assertCiNpmToolchainContract,
   assertInstallScriptPolicy,
+  assertNoEmptyNpmCache,
   getPinnedNpmVersion,
 } from '../../scripts/ci-npm-toolchain-contract.js';
 
@@ -42,4 +43,22 @@ test('dependency-installing CI jobs use the pinned npm and deny optional fsevent
   for (const workflowSource of workflowSources) {
     assert.match(workflowSource, /uses: \.\/\.github\/actions\/setup-project-npm/);
   }
+});
+
+test('only the installing setup saves the shared npm download cache', async () => {
+  const directory = new URL('../../.github/workflows/', import.meta.url);
+  const names = (await readdir(directory)).filter((name) => /\.ya?ml$/u.test(name));
+  let setups = 0;
+  for (const name of names) {
+    const source = await readFile(new URL(name, directory), 'utf8');
+    setups += source.split('uses: actions/setup-node@').length - 1;
+    assert.equal(assertNoEmptyNpmCache(name, source), true);
+  }
+  assert.ok(setups > 0, 'The workflows must contain direct Node setups to check');
+});
+
+test('refuses a direct Node setup that would save an empty npm cache', () => {
+  const setup = (options) => `      - uses: actions/setup-node@0123 # v6\n        with:\n          node-version-file: '.nvmrc'\n${options}      - run: node a.js\n        env:\n          package-manager-cache: false\n`;
+  assert.equal(assertNoEmptyNpmCache('ok.yml', setup('          package-manager-cache: false\n')), true);
+  assert.throws(() => assertNoEmptyNpmCache('bad.yml', setup('')), /bad\.yml.*package-manager-cache: false/u);
 });

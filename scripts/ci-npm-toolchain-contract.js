@@ -51,3 +51,18 @@ export function assertCiNpmToolchainContract(actionSource, npmVersion) {
 
   return true;
 }
+
+/**
+ * setup-node caches npm downloads by itself when package.json names npm. A job that installs nothing
+ * finishes first and saves an empty cache under the key every installing job then restores.
+ */
+export function assertNoEmptyNpmCache(workflowName, workflowSource) {
+  const steps = workflowSource.replaceAll('\r\n', '\n').split(/^ {6}- /mu);
+  for (const step of steps) {
+    if (step.includes('uses: actions/setup-node@') && !/^ {10}package-manager-cache: false$/mu.test(step)) {
+      throw new Error(`${workflowName} sets up Node without installing packages; add package-manager-cache: false`);
+    }
+  }
+
+  return true;
+}
