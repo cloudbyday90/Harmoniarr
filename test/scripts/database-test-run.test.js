@@ -18,13 +18,13 @@ const spec = ({ pass = 1, fail = 0, cancelled = 0, skipped = 0 } = {}) => ['✔ 
 const passed = (counts) => ({ exitCode: 0, output: spec(counts) });
 const failed = (counts = { pass: 0, fail: 1 }) => ({ exitCode: 1, output: spec(counts) });
 
-async function fixture(t, results, { connections = { opened: 9, unanswered: 0, failed: 0 }, onFile = () => {}, ...options } = {}) {
+async function fixture(t, results, { connections = { opened: 9, unanswered: 0, failed: 0 }, onFile = () => {}, closeError, ...options } = {}) {
   const outputDir = await mkdtemp(join(tmpdir(), 'harmoniarr-database-run-'));
   t.after(() => rm(outputDir, { recursive: true, force: true }));
   const calls = []; const lines = []; let active = 0; let highest = 0;
   const run = () => runDatabaseTests({ outputDir, env: { PGPASSWORD: 'private', KEEP: 'yes' }, log: (line) => lines.push(line),
     discoverFiles: async () => Object.keys(results),
-    startSharedDatabase: async () => ({ close: async () => { calls.push('close'); },
+    startSharedDatabase: async () => ({ close: async () => { calls.push('close'); if (closeError) throw closeError; },
       connections: () => { assert.equal(calls.includes('close'), false); return connections; },
       shared: { server: { PGHOST: 'h', PGPORT: '1', PGUSER: 'u', PGPASSWORD: 'p', PGDATABASE: 'd', PGMAINTENANCE_DB: 'postgres' },
         template: { databaseName: 'source', oid: '7', fingerprint: 'b'.repeat(64) } } }),
@@ -66,6 +66,30 @@ test('a file that only passes on its second try is unstable, never clean, and bo
   assert.match(await readFile(join(f.outputDir, 'folder_a.test.js.log'), 'utf8'), /first try/u);
   assert.match(await readFile(join(f.outputDir, 'folder_a.test.js.again.log'), 'utf8'), /pass 1/u);
   assert.ok(f.lines.some((line) => /unstable/iu.test(line) && line.includes('folder/a.test.js')));
+});
+
+test('a run can print everything a failed or unstable file wrote, where its log files are not kept', async (t) => {
+  const results = () => ({ 'a.test.js': [passed()], 'b.test.js': [{ exitCode: 1, output: `why b failed\n${spec({ pass: 0, fail: 1 })}` }, passed()],
+    'c.test.js': [failed(), { exitCode: 1, output: `why c failed again\n${spec({ pass: 0, fail: 1 })}` }] });
+  const quiet = await fixture(t, results()); await quiet.run();
+  assert.doesNotMatch(quiet.lines.join('\n'), /why [bc] failed/u);
+  const f = await fixture(t, results(), { showFailures: true }); await f.run();
+  const text = f.lines.join('\n');
+  assert.match(text, /Output of b\.test\.js, first try:\n[^]*why b failed\n/u); assert.match(text, /Output of c\.test\.js, second try:\n[^]*why c failed again\n/u);
+  assert.doesNotMatch(text, /Output of a\.test\.js|Output of b\.test\.js, second try/u);
+});
+
+test('the reason for a failure is printed at once, so a run that is cut off later still shows it', async (t) => {
+  const why = { exitCode: 1, output: `why a failed\n${spec({ pass: 0, fail: 1 })}` };
+  const controller = new AbortController();
+  const stopped = await fixture(t, { 'a.test.js': [why], 'b.test.js': [passed()] }, { concurrency: 1, showFailures: true,
+    signal: controller.signal, onFile: (file) => { if (file === 'b.test.js') controller.abort(new Error('stopped')); } });
+  await assert.rejects(stopped.run(), /stopped/u);
+  assert.match(stopped.lines.join('\n'), /Output of a\.test\.js, first try:\nwhy a failed\n/u);
+
+  const unclosed = await fixture(t, { 'a.test.js': [why, passed()] }, { showFailures: true, closeError: new Error('server did not close') });
+  await assert.rejects(unclosed.run(), /server did not close/u);
+  assert.match(unclosed.lines.join('\n'), /Output of a\.test\.js, first try:\nwhy a failed\n/u);
 });
 
 test('a file that ran no tests, or gave no summary, is a failure even when it exits cleanly', async (t) => {
@@ -123,9 +147,9 @@ test('a server that cannot be prepared is replaced once, visibly, before any tes
 });
 
 test('arguments choose the files and how many run together', () => {
-  assert.deepEqual(parseDatabaseTestArguments([]), { concurrency: 3, match: null });
-  assert.deepEqual(parseDatabaseTestArguments(['--concurrency=5', '--match=wanted']), { concurrency: 5, match: 'wanted' });
-  for (const args of [['--concurrency=0'], ['--concurrency=x'], ['--match='], ['--other'], ['wanted']]) {
+  assert.deepEqual(parseDatabaseTestArguments([]), { concurrency: 3, match: null, showFailures: false });
+  assert.deepEqual(parseDatabaseTestArguments(['--concurrency=5', '--match=wanted', '--show-failures']), { concurrency: 5, match: 'wanted', showFailures: true });
+  for (const args of [['--show-failures=no'], ['--concurrency=0'], ['--concurrency=x'], ['--match='], ['--other'], ['wanted']]) {
     assert.throws(() => parseDatabaseTestArguments(args), /Use --concurrency/u);
   }
 });

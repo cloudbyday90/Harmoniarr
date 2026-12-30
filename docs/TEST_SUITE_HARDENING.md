@@ -12,6 +12,7 @@ time. After a first build, `node scripts/run-database-tests.js` skips that step.
 | --- | --- |
 | `--concurrency=2` | Run fewer files at once |
 | `--match=worker-lifetime` | Run only files whose name contains this text |
+| `--show-failures` | Also print the output of each file that failed or was unstable |
 
 Set `HARMONIARR_INTEGRATION_MEDIA_IMAGE` to a Harmoniarr image when ffmpeg and
 ffprobe are not installed; otherwise the tests that need them are skipped, and
@@ -21,7 +22,9 @@ A file that fails runs again on its own, after the others. If it then passes it
 is reported as **unstable**, both outputs are kept, and the command still fails.
 A second try never turns a failure into a success.
 
-`npm run validate` and the serial and coordinated commands are unchanged.
+`npm run validate` and the serial and coordinated commands are unchanged. The
+`Validate Repository` job on GitHub uses this command for its integration tests,
+one file at a time.
 
 ## Why tests failed at random
 

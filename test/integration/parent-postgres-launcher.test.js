@@ -12,6 +12,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { Writable } from 'node:stream';
 import { after, before, suite, test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import pg from 'pg';
 
 import { buildPostgresAdminConnectionConfig } from '../../testing/postgres-temporary-database.js';
@@ -100,6 +101,18 @@ async function exitWorker(f, mode = 'exit') {
   return result;
 }
 
+// The runner closing does not mean its worker has been collected yet, and an
+// ended process stays listed until it is. A worker still there after two
+// seconds was not terminated.
+async function workersEnd(pids, signal) {
+  const deadline = performance.now() + 2000;
+  while (!postgresWorkersAreQuiescent(pids)) {
+    if (performance.now() >= deadline) return false;
+    await delay(5, undefined, { signal });
+  }
+  return true;
+}
+
 function skipIfUnavailable(t) {
   if (!unavailable) return false;
   t.skip(unavailable); return true;
@@ -176,7 +189,7 @@ suite('Parent-owned PostgreSQL subprocess recovery', () => {
     assert.equal(termination.quiescent, true); assert.equal(termination.code, null);
     assert.equal(typeof termination.outputDrained, 'boolean');
     assert.deepEqual(order, ['admission closed', 'terminate', 'termination observed']);
-    assert.equal(postgresWorkersAreQuiescent(workers), true);
+    assert.equal(await workersEnd(workers, t.signal), true);
     const result = await f.registry.finishScope(f.scope.token, { workersQuiescent: true });
     assert.equal(result.registered, 1); assert.equal(result.reaped, 1); assert.equal(result.uncertain, 0);
     assert.equal(await f.store.inspect(f.observations.find((record) => record.action === 'commit').databaseName), null);

@@ -27,7 +27,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18.6-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
         env:
           POSTGRES_DB: harmoniarr
           POSTGRES_PASSWORD: harmoniarr
@@ -71,10 +71,10 @@ jobs:
     name: Validate Repository
     needs: validate-schema
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18.6-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
         env:
           POSTGRES_DB: harmoniarr
           POSTGRES_PASSWORD: harmoniarr
@@ -93,8 +93,17 @@ jobs:
         uses: ./.github/actions/setup-project-npm
       - name: Install root dependencies
         run: npm ci
+      # Hosted runners have no ffmpeg, and the media integration tests fail without it.
+      - name: Install ffmpeg and ffprobe
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          ffmpeg -version
+          ffprobe -version
+      # The next two steps run everything `npm run validate` runs. The integration tests
+      # share one database server here instead of starting one per file.
       - name: Run repository validation
-        run: npm run validate
+        run: npm run validate:fast
         env:
           PGDATABASE: harmoniarr
           PGHOST: 127.0.0.1
@@ -102,6 +111,10 @@ jobs:
           PGPASSWORD: harmoniarr
           PGPORT: 5432
           PGUSER: harmoniarr
+      - name: Run integration tests
+        run: node scripts/run-database-tests.js --match=test/integration/ --concurrency=1 --show-failures
+        env:
+          HARMONIARR_INTEGRATION_SCENARIO_TIMEOUT_MS: 90000
 
   validate-postgres-recovery:
     name: Verify PostgreSQL Recovery Continuity
@@ -131,7 +144,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18.6-alpine@sha256:d3e1620b530c944afa6e887d22eb899824da68e19c52024bf98f5220c88a65b2
         env:
           POSTGRES_DB: harmoniarr
           POSTGRES_PASSWORD: harmoniarr

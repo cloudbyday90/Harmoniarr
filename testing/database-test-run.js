@@ -18,15 +18,16 @@ import { buildSharedTestDatabaseEnvironment } from './integration/shared-test-da
 export const defaultDatabaseTestConcurrency = 3;
 const countNames = ['tests', 'pass', 'fail', 'cancelled', 'skipped', 'todo'];
 const scenarioLimit = 'HARMONIARR_INTEGRATION_SCENARIO_TIMEOUT_MS';
-const usage = 'Use --concurrency=<number> and --match=<part of a file name>';
+const usage = 'Use --concurrency=<number>, --match=<part of a file name> and --show-failures';
 
 // The databases last only as long as the run, so nothing is lost by not waiting for the disk.
 const serverCommand = ['postgres', '-c', 'fsync=off', '-c', 'synchronous_commit=off', '-c', 'full_page_writes=off',
   '-c', 'max_connections=300'];
 
 export function parseDatabaseTestArguments(args = []) {
-  const options = { concurrency: defaultDatabaseTestConcurrency, match: null };
+  const options = { concurrency: defaultDatabaseTestConcurrency, match: null, showFailures: false };
   for (const argument of args) {
+    if (argument === '--show-failures') { options.showFailures = true; continue; }
     const [, name, value] = /^--(concurrency|match)=(.+)$/u.exec(argument) ?? [];
     if (!name || (name === 'concurrency' && !/^[1-9]\d?$/u.test(value))) throw new Error(usage);
     options[name] = name === 'concurrency' ? Number(value) : value;
@@ -79,7 +80,7 @@ async function assertBuiltClient(cwd) {
 }
 
 /** One database server for every file. A second try is reported as unstable and never makes a run clean. */
-export async function runDatabaseTests({ concurrency = defaultDatabaseTestConcurrency, match = null, cwd = process.cwd(),
+export async function runDatabaseTests({ concurrency = defaultDatabaseTestConcurrency, match = null, showFailures = false, cwd = process.cwd(),
   env = process.env, signal, outputDir, log = (line) => console.log(line), discoverFiles = discoverDatabaseTestFiles,
   startSharedDatabase = startOwnedSharedDatabase, runFile = runCapturedFile } = {}) {
   signal?.throwIfAborted();
@@ -114,6 +115,7 @@ export async function runDatabaseTests({ concurrency = defaultDatabaseTestConcur
     const detail = counts ? `${counts.pass} of ${counts.tests} passed` : 'no test summary';
     log(again ? `${passed ? 'passed' : 'FAILED'} on its own: ${file} (${detail}, ${seconds} s)`
       : `[${done += 1}/${files.length}] ${passed ? 'passed' : 'FAILED'} ${file} (${detail}, ${seconds} s)`);
+    if (showFailures && !passed) log(`Output of ${file}, ${again ? 'second' : 'first'} try:\n${output}`);
     return { passed, counts, seconds };
   }
 
