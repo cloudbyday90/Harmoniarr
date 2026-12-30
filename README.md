@@ -515,7 +515,7 @@ and [outcome](docs/POSTGRES_RUNTIME_CLEANUP_OUTCOME.md) for native evidence and
 server-stop ownership limits.
 
 An explicit Linux canonical media lane now requires all six cases, zero skips,
-27 current inspections and verified media-owner cleanup. A manual-only Ubuntu
+26 current inspections and verified media-owner cleanup. A manual-only Ubuntu
 workflow keeps it selected. See its
 [design](docs/LINUX_CANONICAL_MEDIA_DESIGN.md),
 [research](docs/LINUX_CANONICAL_MEDIA_RESEARCH_2026_10.md) and
@@ -649,6 +649,8 @@ For development, run the focused tests for the changed domain, then
 `npm run validate:fast` for static checks, unit tests and builds. Database changes
 also need their affected PostgreSQL tests. Run `npm run validate` for the complete
 serial gate; `npm run test:integration:serial` runs its database layer explicitly.
+The Validate Repository job runs the same checks, but its integration files share
+one database server and still run one at a time.
 The two-worker experiment exposed a recovery failure and was not promoted. See the
 [efficiency design](docs/TEST_EXECUTION_EFFICIENCY_DESIGN.md),
 [measured outcome](docs/TEST_EXECUTION_EFFICIENCY_OUTCOME.md) and
