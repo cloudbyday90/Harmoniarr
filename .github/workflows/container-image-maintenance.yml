@@ -39,6 +39,7 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version-file: '.nvmrc'
+          package-manager-cache: false
 
       - name: Resolve image registries
         id: registries
@@ -57,8 +58,17 @@ jobs:
           HARMONIARR_SUMMARY_PACKAGE_NAME: ${{ steps.registries.outputs.ghcr_package_name }}
         run: node scripts/container-maintenance-summary.js ghcr-preview
 
-      - name: Delete stale GHCR untagged versions
+      - name: Check GHCR package publication
+        id: package
         if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HARMONIARR_GHCR_PACKAGE_NAME: ${{ steps.registries.outputs.ghcr_package_name }}
+          HARMONIARR_GHCR_PACKAGE_OWNER: ${{ github.repository_owner }}
+        run: node scripts/check-ghcr-package-publication.js
+
+      - name: Delete stale GHCR untagged versions
+        if: ${{ (github.event_name != 'workflow_dispatch' || !inputs.dry_run) && steps.package.outputs.published == 'true' }}
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55 # v5.0.0
         with:
           owner: ${{ github.repository_owner }}
@@ -69,7 +79,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish GHCR cleanup summary
-        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
+        if: ${{ (github.event_name != 'workflow_dispatch' || !inputs.dry_run) && steps.package.outputs.published == 'true' }}
         env:
           HARMONIARR_SUMMARY_KEEP_COUNT: ${{ github.event_name == 'workflow_dispatch' && inputs.ghcr_keep_untagged || '10' }}
           HARMONIARR_SUMMARY_PACKAGE_NAME: ${{ steps.registries.outputs.ghcr_package_name }}
@@ -88,6 +98,7 @@ jobs:
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version-file: '.nvmrc'
+          package-manager-cache: false
 
       - name: Resolve image registries
         id: registries

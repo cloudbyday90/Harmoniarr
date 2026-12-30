@@ -42,6 +42,10 @@ updates:
       day: "tuesday"
       time: "05:30"
       timezone: "UTC"
+    # This project's own image follows its releases, not Dependabot. It is also not in the registry
+    # before the first release, and looking for it then fails the whole job.
+    ignore:
+      - dependency-name: "cloudbyday90/harmoniarr"
     open-pull-requests-limit: 2
     commit-message:
       prefix: "chore(deps)"
