@@ -191,7 +191,9 @@ suite('Captured scan source and acquisition own native tag snapshot persistence'
     await extraction.extractLibraryFileTags({ ...context, files: [c.file] });
     const successful = (await snapshot(c)).files[0];
     assert.equal(successful.tag_payload.title, 'Original title'); assert.equal(artwork.length, 1);
-    await writeFile(c.path, Buffer.from('RIFF'));
+    // Cut off inside its format section. A file too short to be a WAV is read as empty, not refused.
+    const damaged = taggedWav('Damaged title').subarray(0, 20); damaged.writeUInt32LE(damaged.length - 8, 4);
+    await writeFile(c.path, damaged);
     await assert.rejects(parseFile(c.path), 'The truncated RIFF fixture must produce a genuine native parser error');
     const current = await observed(c.requestedRoot);
     const changed = await c.catalog.recordLibraryFiles({ libraryRootPath: c.rootPath, files: current.files });
