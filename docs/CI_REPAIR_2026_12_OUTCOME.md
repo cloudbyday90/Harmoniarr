@@ -95,10 +95,42 @@ The three `glob` advisories were published 80 to 100 minutes before the push.
 
 The same code passed all four workflows on two Dependabot pull requests (#86 and #87).
 There Repository Validation used about 21 runner minutes. It failed on a third (#84),
-on the same test. The server, script and integration tests were then run with folder
-listings reversed on purpose. No other test failed because of the order.
+on another test in the same file (see [Dependency updates](#dependency-updates)).
+
+The server, script and integration tests were then run with folder listings reversed
+on purpose. No other test failed because of the order.
 
 Dependabot's six update checks all passed, including Docker Compose.
+
+### After both fixes
+
+Main at `5896b5b`, the same evening. All four workflows passed:
+
+| Workflow | Result | Runner minutes |
+| --- | --- | ---: |
+| [Browser Validation](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52880257572) | 255 of 255 tests, none skipped | 17.9 |
+| [Supply Chain](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52880257558) | 1,237 files covered once by two attestations | 0.6 |
+| [Security Scanning](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52880257935) | No findings; no open code scanning alerts | 1.4 |
+| [Repository Validation](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52880257500) | 794 of 806 integration tests, 12 skipped as before | 15.3 |
+
+The integration tests took 623 seconds. December has no complete run to compare
+this with.
+
+## Dependency updates
+
+The updates from #84, #86 and #87 were then applied and tested together on local
+main.
+
+- **`music-metadata` 13.9.1 (#84)** no longer refuses a WAV file of under 8 bytes; it
+  reads it as empty, as it already did for other cut-off files. One test relied on the
+  refusal. It now uses a WAV that is cut off inside its format section, which both
+  versions refuse. In 17 generated files the new version reads the same or better: a
+  genre such as `Rock (Alternative)` is no longer cut short in MP3 and AIFF files, and
+  accents in WAV tags are read correctly.
+- **`setup-oras` 2.0.5 (#86)** installs ORAS 1.5.0 instead of 1.3.1. Against local
+  registries both versions copied and verified an image and its attestations in the
+  same way. The release workflow itself has not run.
+- **Development tools and Vue (#87)** needed no other change.
 
 ## What to watch
 
