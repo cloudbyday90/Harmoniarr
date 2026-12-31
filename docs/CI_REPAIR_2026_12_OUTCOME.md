@@ -3,9 +3,9 @@
 December 30, 2026. Baseline main: `f2b2977`. This records why the GitHub Actions
 workflows failed in December, what changed, and what was measured.
 
-Everything below was checked locally, on Windows and in Ubuntu 26.04 containers
-with the pinned Node, npm and Playwright versions. A local pass is not a hosted
-pass: check the first hosted runs after the change is pushed.
+Everything below was first checked locally, on Windows and in Ubuntu 26.04
+containers with the pinned Node, npm and Playwright versions. The first runs on
+GitHub are listed under [First hosted runs](#first-hosted-runs).
 
 ## Why each workflow failed
 
@@ -24,8 +24,10 @@ pass: check the first hosted runs after the change is pushed.
 
 Two tests also depended on timing. One looked at the setup page before it had
 loaded. The other expected an ended process to disappear at once. Both now wait
-for the state they check. The Linux Canonical Media lane had an outdated count; see
-[its outcome](LINUX_CANONICAL_MEDIA_OUTCOME.md).
+for the state they check. A third expected a scan to read two files in alphabetical
+order. Linux lists a folder in an order that differs between disks, so it passed
+locally and failed on GitHub. It now accepts either order. The Linux Canonical Media
+lane had an outdated count; see [its outcome](LINUX_CANONICAL_MEDIA_OUTCOME.md).
 
 ## How the new checks work
 
@@ -76,6 +78,27 @@ Looked at and left alone:
 - **Another cache.** The npm cache was empty because jobs that install nothing
   saved it first. They no longer use it. An install took 8.3 seconds instead of
   13.6 with a full cache.
+
+## First hosted runs
+
+Main at `1d06b75`, December 30, 2026:
+
+| Workflow | Result | Runner minutes |
+| --- | --- | ---: |
+| [Browser Validation](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52855843997) | Passed, 255 of 255 tests, none skipped | 18.3 |
+| [Supply Chain](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52855843934) | Passed, 1,237 files covered once by two attestations | 0.5 |
+| [Security Scanning](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52855844586) | Failed on new `glob` advisories; both Trivy scans passed | 1.6 |
+| [Repository Validation](https://github.com/cloudbyday90/Harmoniarr/actions/runs/52855843899) | Failed on one test of 806, the listing order above | 16.0 |
+
+The three `glob` advisories were published 80 to 100 minutes before the push.
+`glob` 15 fixes them. The integration tests took 648 seconds.
+
+The same code passed all four workflows on two Dependabot pull requests (#86 and #87).
+There Repository Validation used about 21 runner minutes. It failed on a third (#84),
+on the same test. The server, script and integration tests were then run with folder
+listings reversed on purpose. No other test failed because of the order.
+
+Dependabot's six update checks all passed, including Docker Compose.
 
 ## What to watch
 
