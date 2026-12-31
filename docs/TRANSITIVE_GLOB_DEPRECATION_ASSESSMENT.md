@@ -4,8 +4,10 @@
 so the whole chain below is gone and the `archiver-utils` override was removed, as
 recommended in step 3. `package.json` now requires at least that version. The same
 update clears the advisories reported for `cross-spawn`, `glob` and `minimatch`:
-OSV-Scanner finds no issues in the 482 locked packages. The rest of this document
-records the earlier decision.
+OSV-Scanner found no issues that day. Three more advisories for the direct `glob`
+package were published the same evening; `glob` 15 fixes them, and the check scripts
+that use it select the same files. The rest of this document records the earlier
+decision.
 
 ## Finding
 
