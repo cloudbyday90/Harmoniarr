@@ -104,6 +104,10 @@ async function executeDownloadAndReconcile({
   await executeControlledDownload(importCandidateModule, runId);
   await waitForRun(importCandidateModule.importCandidateExecutionRunStore, runId);
   await beforeReconcile?.();
+  return reconcileDownload({ importCandidateModule, runId });
+}
+
+async function reconcileDownload({ importCandidateModule, runId }) {
   const executionRunDetail = await importCandidateModule.importCandidateExecutionSummaryService
     .buildImportCandidateExecutionRunDetail({ runId });
   return importCandidateModule.importCandidateExecutionReconciliationService
@@ -175,7 +179,7 @@ async function getControlledProviderFixtureEvidence(fixtureId) {
   return response.json();
 }
 
-function assertSharedCandidateIsRedacted({ candidate, sharedSeed, wantedReleaseIds }) {
+function assertSharedCandidateIsRedacted({ candidate, sharedSeed, wantedReleaseIds, libraryAddStarted = false }) {
   assert.deepEqual(
     candidate.normalizedPayload?.musicQueue,
     {
@@ -183,6 +187,12 @@ function assertSharedCandidateIsRedacted({ candidate, sharedSeed, wantedReleaseI
       minimumBitrateKbps: 320,
       wantedReleaseId: wantedReleaseIds[0],
       wantedReleaseIds,
+      // Accepting the library add records which release it was accepted for.
+      ...(libraryAddStarted ? {
+        automaticLibraryAddForWantedReleaseId: wantedReleaseIds[0],
+        qualityOverride: null,
+        sharedOperatorDiscovery: false,
+      } : {}),
     },
     'the shared candidate must retain only the common quality profile and release identities',
   );
@@ -1115,7 +1125,7 @@ async function runVerification() {
     sharedManualRestartDownloadRunId,
     `the accepted shared restart must create one automatic download run: ${JSON.stringify(sharedManualRestartSearch)}`,
   );
-  await executeDownloadAndReconcile({
+  const sharedManualRestartWaiting = await executeDownloadAndReconcile({
     importCandidateModule,
     runId: sharedManualRestartDownloadRunId,
   });
@@ -1141,6 +1151,31 @@ async function runVerification() {
   });
   assertSharedCandidateIsRedacted({
     candidate: sharedManualRestartCandidate,
+    sharedSeed: sharedBoundedStopSeed,
+    wantedReleaseIds: sharedBoundedStopWantedReleaseIds,
+  });
+  // Only one library add runs at a time, and the shared discovery add is still queued.
+  const earlierAddRun = await importCandidateModule.importCandidateApplyRunStore.getActiveRun();
+  assert.equal(earlierAddRun?.id, sharedDiscoveryApplyRunId, 'the earlier shared add must still hold the library add');
+  assert.equal(sharedManualRestartWaiting.summary.transitioned, 0, 'a finished download must wait for the earlier library add');
+  assert.deepEqual(sharedManualRestartWaiting.autoApplyRuns, [], 'a waiting download must not start or refuse a second library add');
+  const sharedDiscoveryApplyRun = await completeSafeAutoAdd({
+    importCandidateModule,
+    runId: sharedDiscoveryApplyRunId,
+  });
+  assert.equal(sharedDiscoveryApplyRun.appliedCount, 1, 'the earlier shared add must reach the library');
+  const sharedManualRestartReconciliation = await reconcileDownload({
+    importCandidateModule,
+    runId: sharedManualRestartDownloadRunId,
+  });
+  assert.equal(sharedManualRestartReconciliation.summary.transitioned, 1, 'the waiting download must continue once the earlier add is done');
+  assert.equal(sharedManualRestartReconciliation.autoApplyRuns[0]?.started, true, 'the waiting download must start its own library add');
+  const sharedManualRestartAddedCandidate = await importCandidateModule.importCandidateService.getImportCandidate({
+    importCandidateId: sharedManualRestartCandidate.id,
+  });
+  assertSharedCandidateIsRedacted({
+    candidate: sharedManualRestartAddedCandidate,
+    libraryAddStarted: true,
     sharedSeed: sharedBoundedStopSeed,
     wantedReleaseIds: sharedBoundedStopWantedReleaseIds,
   });
@@ -1242,6 +1277,7 @@ async function runVerification() {
     },
     sharedDiscovery: {
       activityPolicyRedacted: true,
+      appliedCount: sharedDiscoveryApplyRun.appliedCount,
       candidatePolicyRedacted: true,
       crossOperatorReadDenied: true,
       musicQueueOutcomeCount: sharedMusicQueueOutcomes.length,
@@ -1295,6 +1331,8 @@ async function runVerification() {
       restartAlreadyQueuedCount: sharedManualRestartAlreadyQueued.length,
       restartRunId: sharedManualRestartRunId,
       searchAttemptCount: sharedManualRestartState.searchAttemptCount,
+      waitedForEarlierAdd: sharedManualRestartWaiting.summary.transitioned === 0
+        && sharedManualRestartReconciliation.summary.transitioned === 1,
     },
   };
 }

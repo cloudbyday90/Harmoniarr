@@ -74,6 +74,7 @@ function createCompleteEvidence() {
       operatorCount: 2,
       providerSearchCount: 1,
       providerTransferCount: 1,
+      appliedCount: 1,
     },
     sharedManualRestart: {
       activityCount: 1,
@@ -90,6 +91,7 @@ function createCompleteEvidence() {
       restartAlreadyQueuedCount: 1,
       restartRunId: 'restart-run',
       searchAttemptCount: 0,
+      waitedForEarlierAdd: true,
     },
     sharedRecovery: {
       activityPolicyRedacted: true,
@@ -184,4 +186,13 @@ test('worker quality evidence alone does not qualify the earlier preflight refus
   delete evidence.qualityExhaustion.preflightSkippedReason;
   const report = getControlledProviderPipelineEvidenceReport(evidence);
   assert.equal(report.checks.quality_recovery, false); assert.equal(report.checks.quality_exhaustion, false);
+});
+
+test('a shared restart qualifies only when its download waited for the earlier library add', () => {
+  const evidence = createCompleteEvidence();
+  delete evidence.sharedManualRestart.waitedForEarlierAdd;
+  evidence.sharedDiscovery.appliedCount = 0;
+  const { checks } = getControlledProviderPipelineEvidenceReport(evidence);
+  assert.equal(checks.shared_manual_restart, false);
+  assert.equal(checks.shared_discovery, false);
 });

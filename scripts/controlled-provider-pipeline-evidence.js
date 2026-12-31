@@ -60,6 +60,7 @@ function verifySharedDiscovery(result) {
     && hasExpectedCount(result?.providerTransferCount, 1)
     && hasExpectedCount(result?.operatorCount, 2)
     && hasExpectedCount(result?.musicQueueOutcomeCount, 2)
+    && hasExpectedCount(result?.appliedCount, 1)
     && result?.crossOperatorReadDenied === true
     && result?.candidatePolicyRedacted === true
     && result?.activityPolicyRedacted === true;
@@ -112,6 +113,7 @@ function verifySharedManualRestart(result) {
     && hasExpectedCount(result?.activityCount, 1)
     && hasExpectedCount(result?.restartAlreadyQueuedCount, 1)
     && isNonEmptyString(result?.restartRunId)
+    && result?.waitedForEarlierAdd === true
     && result?.requestStatus === 'cooldown'
     && result?.requestBlockedReason === 'automatic_cooldown'
     && result?.researchAttemptCount === 0
