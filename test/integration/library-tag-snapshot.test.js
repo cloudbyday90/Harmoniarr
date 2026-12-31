@@ -244,13 +244,18 @@ suite('Captured scan source and acquisition own native tag snapshot persistence'
 
   test('a later file refusal leaves the earlier genuine tag commit and stops later matching or reconciliation', { timeout: config.scenarioTimeoutMs }, async (t) => scenario(t, async (c) => {
     const second = join(c.rootPath, '02-second.wav'); await writeFile(second, taggedWav('Second title'));
+    // A scan reads files in the order the file system lists them, which differs between disks.
+    const titles = { [c.path]: 'Original title', [second]: 'Second title' }; const parsed = [];
     const job = await start(c, c.a, { afterParse: async (path) => {
-      if (path === second) await c.pool.query("UPDATE library_files SET file_state='ignored' WHERE canonical_path=$1", [second]);
+      parsed.push(path);
+      if (parsed.length === 2) await c.pool.query("UPDATE library_files SET file_state='ignored' WHERE canonical_path=$1", [path]);
     } });
-    await job.done; const final = await snapshot(c);
-    assert.equal(final.history.length, 1); assert.equal(final.history[0].library_file_id, c.file.id);
-    assert.equal(final.files.find((file) => file.id === c.file.id).tag_payload.title, 'Original title');
-    assert.equal(final.files.find((file) => file.canonical_path === second).file_state, 'ignored');
+    await job.done; const final = await snapshot(c); const [earlier, later] = parsed;
+    assert.deepEqual([...parsed].sort(), [c.path, second]); assert.equal(final.files.find((file) => file.canonical_path === c.path).id, c.file.id);
+    const committed = final.files.find((file) => file.canonical_path === earlier);
+    assert.equal(final.history.length, 1); assert.equal(final.history[0].library_file_id, committed.id);
+    assert.equal(committed.tag_payload.title, titles[earlier]);
+    assert.equal(final.files.find((file) => file.canonical_path === later).file_state, 'ignored');
     assert.equal(job.artwork.length, 1); assert.deepEqual(job.downstream, []); assert.notEqual((await parent(c)).status, 'completed');
   }));
 });
